@@ -99,6 +99,7 @@ use App\Modules\Documents\Http\Controllers\V1\ControlledDocumentSavedReportRunCo
 use App\Modules\Documents\Http\Controllers\V1\ControlledDocumentSavedReportStoreController;
 use App\Modules\Documents\Http\Controllers\V1\ControlledDocumentSavedReportUpdateController;
 use App\Modules\Documents\Http\Controllers\V1\ControlledDocumentShowController;
+use App\Modules\Documents\Http\Controllers\V1\ControlledDocumentUpdateController;
 use App\Modules\Documents\Http\Controllers\V1\DocumentBinderTemplateResetController;
 use App\Modules\Documents\Http\Controllers\V1\DocumentBinderTemplateShowController;
 use App\Modules\Documents\Http\Controllers\V1\DocumentBinderTemplateUpdateController;
@@ -438,6 +439,7 @@ Route::middleware(['tenant.sanctum', 'auth:sanctum', 'auth.session', 'auth.mfa',
         Route::post('documents/controlled/import/run', ControlledDocumentImportRunController::class)->name('api.tenant.v1.documents.controlled.import.run');
         Route::post('documents/controlled/import', ControlledDocumentImportController::class)->name('api.tenant.v1.documents.controlled.import');
         Route::get('documents/controlled/{controlledDocument}', ControlledDocumentShowController::class)->name('api.tenant.v1.documents.controlled.show');
+        Route::patch('documents/controlled/{controlledDocument}', ControlledDocumentUpdateController::class)->name('api.tenant.v1.documents.controlled.update');
         Route::post('documents/controlled/{controlledDocument}/obsolete', ControlledDocumentObsoleteController::class)->name('api.tenant.v1.documents.controlled.obsolete');
         Route::post('documents/controlled/{controlledDocument}/revisions/{revision}/file', ControlledDocumentRevisionFileStoreController::class)->name('api.tenant.v1.documents.controlled.revisions.file');
         Route::get('documents/controlled/{controlledDocument}/published-file', ControlledDocumentPublishedFileController::class)->name('api.tenant.v1.documents.controlled.published_file');

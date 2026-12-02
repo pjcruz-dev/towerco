@@ -438,6 +438,31 @@ export async function markControlledDocumentObsolete(id: string): Promise<void> 
   await apiClient.post(`/documents/controlled/${id}/obsolete`);
 }
 
+export type ControlledDocumentCorrection = {
+  title: string;
+  department: string;
+  document_type: string;
+  effective_date: string;
+  next_review_date: string;
+};
+
+export async function updateControlledDocument(
+  id: string,
+  payload: ControlledDocumentCorrection,
+): Promise<ControlledDocumentDetail> {
+  const response = await apiClient.patch<{ data: ControlledDocumentDetail }>(
+    `/documents/controlled/${id}`,
+    {
+      title: payload.title,
+      department: payload.department || null,
+      document_type: payload.document_type || null,
+      effective_date: payload.effective_date || null,
+      next_review_date: payload.next_review_date || null,
+    },
+  );
+  return response.data.data;
+}
+
 export async function downloadControlledDocumentImportTemplate(): Promise<Blob> {
   const response = await apiClient.get<Blob>("/documents/controlled/import/template", {
     responseType: "blob",

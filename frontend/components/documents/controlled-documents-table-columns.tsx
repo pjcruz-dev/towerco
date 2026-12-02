@@ -25,7 +25,9 @@ function roleCell(field: string, label: string, node: ReactNode) {
 
 export function createControlledDocumentsTableColumns(options: {
   canCreate: boolean;
+  canCorrect: boolean;
   onOpen: (documentId: string) => void;
+  onEdit: (documentId: string) => void;
 }): ColumnDef<ControlledDocumentRow>[] {
   return [
     createTextColumn("document_code", "Code", (row) => roleCell("document_code", "Code", row.document_code), {
@@ -140,6 +142,12 @@ export function createControlledDocumentsTableColumns(options: {
               key: "open",
               label: "Open",
               onSelect: () => options.onOpen(row.original.id),
+            },
+            {
+              key: "edit",
+              label: "Edit",
+              hidden: !options.canCorrect,
+              onSelect: () => options.onEdit(row.original.id),
             },
             {
               key: "revision",

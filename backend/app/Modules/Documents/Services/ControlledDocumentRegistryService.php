@@ -164,7 +164,15 @@ final class ControlledDocumentRegistryService
     }
 
     /**
-     * @param  array{title?: string, department?: string|null}  $data
+     * Correct register metadata in place. The file, document code, and revision history stay as they are.
+     *
+     * @param  array{
+     *     title?: string,
+     *     department?: string|null,
+     *     document_type?: string|null,
+     *     effective_date?: string|null,
+     *     next_review_date?: string|null
+     * }  $data
      */
     public function updateDetails(ControlledDocument $document, TenantUser $actor, array $data): ControlledDocument
     {
@@ -176,17 +184,44 @@ final class ControlledDocumentRegistryService
                     'title' => [__('A title is required.')],
                 ]);
             }
+            if (mb_strlen($title) > 500) {
+                throw ValidationException::withMessages([
+                    'title' => [__('Title must be 500 characters or fewer.')],
+                ]);
+            }
             if ($title !== (string) $document->title) {
                 $changes['title'] = ['from' => (string) $document->title, 'to' => $title];
                 $document->title = $title;
             }
         }
         if (array_key_exists('department', $data)) {
-            $department = trim((string) $data['department']);
-            $department = $department === '' ? null : $department;
+            $department = $this->registerLabel('department', $data['department']);
             if ($department !== $document->department) {
                 $changes['department'] = ['from' => $document->department, 'to' => $department];
                 $document->department = $department;
+            }
+        }
+        if (array_key_exists('document_type', $data)) {
+            $documentType = $this->registerLabel('document_type', $data['document_type']);
+            if ($documentType !== $document->document_type) {
+                $changes['document_type'] = ['from' => $document->document_type, 'to' => $documentType];
+                $document->document_type = $documentType;
+            }
+        }
+        if (array_key_exists('effective_date', $data)) {
+            $effectiveDate = $this->dateOrNull($data['effective_date']);
+            $current = $document->effective_date?->toDateString();
+            if ($effectiveDate !== $current) {
+                $changes['effective_date'] = ['from' => $current, 'to' => $effectiveDate];
+                $document->effective_date = $effectiveDate;
+            }
+        }
+        if (array_key_exists('next_review_date', $data)) {
+            $nextReviewDate = $this->dateOrNull($data['next_review_date']);
+            $current = $document->next_review_date?->toDateString();
+            if ($nextReviewDate !== $current) {
+                $changes['next_review_date'] = ['from' => $current, 'to' => $nextReviewDate];
+                $document->next_review_date = $nextReviewDate;
             }
         }
         if ($changes === []) {
@@ -206,6 +241,31 @@ final class ControlledDocumentRegistryService
         );
 
         return $document->fresh() ?? $document;
+    }
+
+    private function registerLabel(string $key, mixed $value): ?string
+    {
+        $raw = trim((string) $value);
+        $label = $key === 'department'
+            ? $this->labels->department($raw)
+            : $this->labels->documentType($raw);
+        if ($label !== null && mb_strlen($label) > 120) {
+            throw ValidationException::withMessages([
+                $key => [__('Must be 120 characters or fewer.')],
+            ]);
+        }
+
+        return $label;
+    }
+
+    private function dateOrNull(mixed $value): ?string
+    {
+        $raw = trim((string) $value);
+        if ($raw === '') {
+            return null;
+        }
+
+        return Carbon::parse($raw)->toDateString();
     }
 
     public function markObsolete(ControlledDocument $document, TenantUser $actor): ControlledDocument

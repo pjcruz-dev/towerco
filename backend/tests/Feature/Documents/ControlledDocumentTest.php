@@ -889,6 +889,75 @@ CSV;
         ]);
     }
 
+    public function test_admin_can_correct_register_metadata_and_controllers_cannot(): void
+    {
+        tenancy()->initialize($this->testTenant);
+        $document = $this->makeControlledDocument('ATC-TQGO-P-009', 'IT User access and Onboarding docx', [
+            'department' => 'Wrong office',
+            'document_type' => 'Policies and Procedures',
+            'effective_date' => '2026-11-03',
+        ]);
+        $code = $document->document_code;
+        $id = (string) $document->id;
+        $controller = TenantUser::query()->create([
+            'name' => 'Document Controller',
+            'email' => 'dcf.controller@test.localhost',
+            'password' => 'password',
+            'is_active' => true,
+        ]);
+        $controller->assignRole('dcf_controller');
+        tenancy()->end();
+
+        $payload = [
+            'title' => 'IT User Access and Onboarding',
+            'department' => 'Technology and Quality Governance Office',
+            'document_type' => 'Policies and Procedures',
+            'effective_date' => '2026-11-03',
+            'next_review_date' => '2027-11-03',
+        ];
+
+        $this->actingAs($controller, 'sanctum')
+            ->withHeaders($this->tenantApiHeaders())
+            ->patchJson('/api/v1/documents/controlled/'.$id, $payload)
+            ->assertForbidden();
+
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->patchJson('/api/v1/documents/controlled/'.(string) Str::uuid(), $payload)
+            ->assertNotFound();
+
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->patchJson('/api/v1/documents/controlled/'.$id, [
+                ...$payload,
+                'title' => '',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['title']);
+
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->patchJson('/api/v1/documents/controlled/'.$id, $payload)
+            ->assertOk()
+            ->assertJsonPath('data.department', 'Technology and Quality Governance Office')
+            ->assertJsonPath('data.title', 'IT User Access and Onboarding')
+            ->assertJsonPath('data.next_review_date', '2027-11-03')
+            ->assertJsonPath('data.document_code', $code);
+
+        tenancy()->initialize($this->testTenant);
+        $saved = ControlledDocument::query()->find($id);
+        $this->assertNotNull($saved);
+        $this->assertSame('Technology and Quality Governance Office', $saved->department);
+        $this->assertSame($code, $saved->document_code);
+        $this->assertTrue(
+            TenantActivityLog::query()
+                ->where('action', 'controlled_document.updated')
+                ->where('entity_id', $id)
+                ->exists(),
+        );
+        tenancy()->end();
+    }
+
     private function createViewerUser(): TenantUser
     {
         tenancy()->initialize($this->testTenant);

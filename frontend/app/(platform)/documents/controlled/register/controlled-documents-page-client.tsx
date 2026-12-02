@@ -75,6 +75,10 @@ export function ControlledDocumentsPageClient() {
     usePermission([permissions.documentsControlledCreate]) &&
     access.allows("create") &&
     preview.allowsPermission(permissions.documentsControlledCreate);
+  const canCorrect =
+    usePermission([permissions.documentsControlledImport]) &&
+    preview.allowsPermission(permissions.documentsControlledImport);
+  const [editRequest, setEditRequest] = useState<{ id: string; nonce: number } | null>(null);
   const queryState = useMemo(
     () => readControlledRegisterQuery(searchParams, DEFAULT_SORT),
     [searchParams],
@@ -182,14 +186,27 @@ export function ControlledDocumentsPageClient() {
     [replace],
   );
 
+  const editDocument = useCallback(
+    (id: string) => {
+      setEditRequest({ id, nonce: Date.now() });
+      openDocument(id);
+    },
+    [openDocument],
+  );
+
   const columns = useMemo(() => {
-    const all = createControlledDocumentsTableColumns({ canCreate, onOpen: openDocument });
+    const all = createControlledDocumentsTableColumns({
+      canCreate,
+      canCorrect,
+      onOpen: openDocument,
+      onEdit: editDocument,
+    });
     return all.filter((column) => {
       const id = column.id ?? "";
       if (id === "actions") return access.allows("view");
       return access.visible(id, "table");
     });
-  }, [access, canCreate, openDocument]);
+  }, [access, canCreate, canCorrect, editDocument, openDocument]);
 
   const sorting = useMemo(
     () => sortingStateFromSortParam(queryState.sort, {}, SORTABLE),
@@ -454,7 +471,14 @@ export function ControlledDocumentsPageClient() {
         documentId={queryState.documentId}
         canCreate={canCreate}
         canManage={canManage}
-        onClose={() => replace({ [controlledRegisterParams.document]: null })}
+        canCorrect={canCorrect}
+        editRequest={editRequest}
+        departments={departments}
+        documentTypes={documentTypes}
+        onClose={() => {
+          setEditRequest(null);
+          replace({ [controlledRegisterParams.document]: null });
+        }}
       />
     </PermissionGate>
   );
