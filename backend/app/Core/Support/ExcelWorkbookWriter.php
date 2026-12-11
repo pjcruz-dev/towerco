@@ -11,17 +11,25 @@ use ZipArchive;
  */
 final class ExcelWorkbookWriter
 {
-    /** @var list<array{name: string, rows: list<list<string|int|float|null>>}> */
+    /** @var list<array{name: string, rows: list<list<string|int|float|null>>, header_rows: int, header_heights: list<int>}> */
     private array $sheets = [];
 
     /**
      * @param  list<list<string|int|float|null>>  $rows
+     * @param  array{header_rows?: int, header_heights?: list<int>}  $options
      */
-    public function addSheet(string $name, array $rows): void
+    public function addSheet(string $name, array $rows, array $options = []): void
     {
+        $heights = [];
+        foreach ($options['header_heights'] ?? [] as $height) {
+            $heights[] = (int) $height;
+        }
+
         $this->sheets[] = [
             'name' => mb_substr($name, 0, 31),
             'rows' => $rows,
+            'header_rows' => max(0, (int) ($options['header_rows'] ?? 0)),
+            'header_heights' => $heights,
         ];
     }
 
@@ -41,6 +49,7 @@ final class ExcelWorkbookWriter
         }
 
         $sheetCount = count($this->sheets);
+        $styles = $this->styleTable();
         $contentTypes = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
@@ -82,7 +91,11 @@ final class ExcelWorkbookWriter
             );
             $escapedName = htmlspecialchars($sheet['name'], ENT_XML1 | ENT_QUOTES, 'UTF-8');
             $workbookSheets[] = sprintf('<sheet name="%s" sheetId="%d" r:id="%s"/>', $escapedName, $sheetNumber, $rid);
-            $zip->addFromString('xl/worksheets/sheet'.$sheetNumber.'.xml', $this->buildWorksheetXml($sheet['rows']));
+            $built = $this->buildWorksheetXml($sheet, $styles);
+            $zip->addFromString('xl/worksheets/sheet'.$sheetNumber.'.xml', $built['xml']);
+            if ($built['rels'] !== '') {
+                $zip->addFromString('xl/worksheets/_rels/sheet'.$sheetNumber.'.xml.rels', $built['rels']);
+            }
         }
 
         $workbookRels[] = sprintf(
@@ -94,14 +107,7 @@ final class ExcelWorkbookWriter
 
         $zip->addFromString('xl/_rels/workbook.xml.rels', implode('', $workbookRels));
         $zip->addFromString('xl/workbook.xml', implode('', $workbookSheets));
-        $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            .'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            .'<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>'
-            .'<fills count="1"><fill><patternFill patternType="none"/></fill></fills>'
-            .'<borders count="1"><border/></borders>'
-            .'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            .'<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>'
-            .'</styleSheet>');
+        $zip->addFromString('xl/styles.xml', $styles['xml']);
 
         $zip->close();
 
@@ -112,42 +118,194 @@ final class ExcelWorkbookWriter
     }
 
     /**
-     * @param  list<list<string|int|float|null>>  $rows
+     * @return array{xml: string, index: array<string, int>}
      */
-    private function buildWorksheetXml(array $rows): string
+    private function styleTable(): array
     {
+        $fills = [];
+        $fillIds = [];
+        $index = [];
+        $xfs = [];
+
+        foreach ($this->sheets as $sheet) {
+            foreach ($sheet['rows'] as $row) {
+                foreach ($row as $value) {
+                    if (! is_array($value)) {
+                        continue;
+                    }
+                    $signature = $this->styleSignature($value);
+                    if (isset($index[$signature])) {
+                        continue;
+                    }
+                    $fill = strtoupper((string) ($value['fill'] ?? ''));
+                    $fillId = 0;
+                    if ($fill !== '' && preg_match('/^[0-9A-F]{8}$/', $fill) === 1) {
+                        if (! isset($fillIds[$fill])) {
+                            $fillIds[$fill] = count($fills) + 2;
+                            $fills[] = $fill;
+                        }
+                        $fillId = $fillIds[$fill];
+                    }
+                    $fontId = $this->fontId($value);
+                    $wrap = (bool) ($value['wrap'] ?? false);
+                    $alignment = $wrap ? '<alignment vertical="top" wrapText="1"/>' : '';
+                    $xfs[] = '<xf numFmtId="0" fontId="'.$fontId.'" fillId="'.$fillId.'" borderId="0" xfId="0" applyFont="1" applyFill="1"'
+                        .($wrap ? ' applyAlignment="1"' : '').'>'.$alignment.'</xf>';
+                    $index[$signature] = count($xfs);
+                }
+            }
+        }
+
+        $fillXml = '<fills count="'.(count($fills) + 2).'">'
+            .'<fill><patternFill patternType="none"/></fill>'
+            .'<fill><patternFill patternType="gray125"/></fill>';
+        foreach ($fills as $rgb) {
+            $fillXml .= '<fill><patternFill patternType="solid"><fgColor rgb="'.$rgb.'"/></patternFill></fill>';
+        }
+        $fillXml .= '</fills>';
+
+        $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            .'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            .'<fonts count="4">'
+            .'<font><sz val="11"/><name val="Calibri"/></font>'
+            .'<font><sz val="9"/><name val="Arial"/></font>'
+            .'<font><sz val="9"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>'
+            .'<font><sz val="11"/><color rgb="FF0563C1"/><name val="Calibri"/><u/></font>'
+            .'</fonts>'
+            .$fillXml
+            .'<borders count="1"><border/></borders>'
+            .'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            .'<cellXfs count="'.(count($xfs) + 1).'">'
+            .'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            .implode('', $xfs)
+            .'</cellXfs></styleSheet>';
+
+        return ['xml' => $xml, 'index' => $index];
+    }
+
+    /**
+     * @param  array<string, mixed>  $cell
+     */
+    private function styleSignature(array $cell): string
+    {
+        return implode('|', [
+            strtoupper((string) ($cell['fill'] ?? '')),
+            strtoupper((string) ($cell['color'] ?? '')),
+            ! empty($cell['wrap']) ? '1' : '0',
+            (string) ($cell['size'] ?? ''),
+            ! empty($cell['underline']) ? '1' : '0',
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $cell
+     */
+    private function fontId(array $cell): int
+    {
+        if (! empty($cell['underline'])) {
+            return 3;
+        }
+        if ((int) ($cell['size'] ?? 0) === 9 && strtoupper((string) ($cell['color'] ?? '')) === 'FFFFFFFF') {
+            return 2;
+        }
+        if ((int) ($cell['size'] ?? 0) === 9) {
+            return 1;
+        }
+
+        return 0;
+    }
+
+    /**
+     * @param  array{name: string, rows: list<list<mixed>>, header_rows: int, header_heights: list<int>}  $sheet
+     * @param  array{xml: string, index: array<string, int>}  $styles
+     * @return array{xml: string, rels: string}
+     */
+    private function buildWorksheetXml(array $sheet, array $styles): array
+    {
+        $rows = $sheet['rows'];
+        $headerRows = $sheet['header_rows'];
+        $width = 0;
+        foreach ($rows as $row) {
+            $width = max($width, count($row));
+        }
+
+        $links = [];
         $parts = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
-            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>',
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
         ];
+        if ($headerRows > 0 && $width > 1) {
+            $parts[] = '<cols><col min="1" max="1" width="18" customWidth="1"/>'
+                .'<col min="2" max="'.$width.'" width="22" customWidth="1"/></cols>';
+        }
+        $parts[] = '<sheetData>';
 
         foreach ($rows as $rowIndex => $row) {
             $rowNumber = $rowIndex + 1;
-            $parts[] = '<row r="'.$rowNumber.'">';
+            $height = $rowIndex < $headerRows ? ($sheet['header_heights'][$rowIndex] ?? null) : null;
+            $parts[] = $height !== null
+                ? '<row r="'.$rowNumber.'" ht="'.$height.'" customHeight="1">'
+                : '<row r="'.$rowNumber.'">';
             foreach ($row as $colIndex => $value) {
                 $cellRef = self::columnLetter($colIndex + 1).$rowNumber;
-                $parts[] = $this->buildCellXml($cellRef, $value);
+                $style = null;
+                $text = $value;
+                if (is_array($value)) {
+                    $text = $value['text'] ?? '';
+                    $signature = $this->styleSignature($value);
+                    $style = $styles['index'][$signature] ?? null;
+                    $link = (string) ($value['link'] ?? '');
+                    if ($link !== '') {
+                        $links[] = [
+                            'ref' => $cellRef,
+                            'url' => $link,
+                            'tip' => (string) ($value['tip'] ?? 'Open'),
+                        ];
+                    }
+                }
+                $parts[] = $this->buildCellXml($cellRef, is_array($text) ? '' : $text, $style);
             }
             $parts[] = '</row>';
         }
 
-        $parts[] = '</sheetData></worksheet>';
+        $parts[] = '</sheetData>';
+        if ($links !== []) {
+            $parts[] = '<hyperlinks>';
+            foreach ($links as $offset => $link) {
+                $tip = htmlspecialchars($link['tip'], ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $parts[] = '<hyperlink ref="'.$link['ref'].'" r:id="rId'.($offset + 1).'" tooltip="'.$tip.'"/>';
+            }
+            $parts[] = '</hyperlinks>';
+        }
+        $parts[] = '</worksheet>';
 
-        return implode('', $parts);
+        $rels = '';
+        if ($links !== []) {
+            $rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                .'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+            foreach ($links as $offset => $link) {
+                $target = htmlspecialchars($link['url'], ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $rels .= '<Relationship Id="rId'.($offset + 1).'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="'.$target.'" TargetMode="External"/>';
+            }
+            $rels .= '</Relationships>';
+        }
+
+        return ['xml' => implode('', $parts), 'rels' => $rels];
     }
 
-    private function buildCellXml(string $cellRef, string|int|float|null $value): string
+    private function buildCellXml(string $cellRef, string|int|float|null $value, ?int $style = null): string
     {
+        $styleAttr = $style === null ? '' : ' s="'.$style.'"';
         if ($value === null || $value === '') {
-            return '<c r="'.$cellRef.'"/>';
+            return '<c r="'.$cellRef.'"'.$styleAttr.'/>';
         }
 
         if (is_int($value) || is_float($value)) {
-            return '<c r="'.$cellRef.'"><v>'.htmlspecialchars((string) $value, ENT_XML1 | ENT_QUOTES, 'UTF-8').'</v></c>';
+            return '<c r="'.$cellRef.'"'.$styleAttr.'><v>'.htmlspecialchars((string) $value, ENT_XML1 | ENT_QUOTES, 'UTF-8').'</v></c>';
         }
 
         $text = htmlspecialchars((string) $value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
 
-        return '<c r="'.$cellRef.'" t="inlineStr"><is><t>'.$text.'</t></is></c>';
+        return '<c r="'.$cellRef.'"'.$styleAttr.' t="inlineStr"><is><t>'.$text.'</t></is></c>';
     }
 
     public static function columnLetter(int $columnNumber): string

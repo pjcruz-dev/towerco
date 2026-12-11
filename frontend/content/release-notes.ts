@@ -15,26 +15,26 @@ export const PRODUCT_RELEASE_SEEN_KEY = "product-release.seen";
 
 /** Shipped with the app. A published tenant note replaces this until the version changes. */
 export const bundledRelease: ProductRelease = {
-  version: "v1.0.5",
-  title: "Profile, team actions, and release notes",
+  version: "v1.0.16",
+  title: "Live form apps, register corrections, and eSiteFolder",
   summary:
-    "Account, security, and notifications sit on one profile. The bell pulses when something is unread. This note shows once for each version.",
+    "A published form can go live as its own sidebar. Document-control admins can correct a register row in place. eSiteFolder is ready for site milestone files. Existing records stay in place.",
   sections: [
     {
-      heading: "My profile",
-      body: "Name, email, and your records stay on Account. Security opens sessions, authenticator, and passkeys. Notifications is the in-app inbox.",
+      heading: "Forms that go live",
+      body: "On a published form, Go live adds it to the sidebar with Overview, Submissions, Approvals, and Reports. Stop live takes that sidebar entry down. The requests already filed stay.",
     },
     {
-      heading: "People",
-      body: "Each person on Team & Access has an actions menu: view details, impersonate, edit, deactivate, or delete.",
+      heading: "Document register",
+      body: "A document-control admin can open a controlled document and correct the title, department, document type, effective date, or next review date. The file, document code, and revision history stay as they are.",
     },
     {
-      heading: "Notifications",
-      body: "A pulsing dot on the bell means you have unread items. Open the bell to read them.",
+      heading: "eSiteFolder",
+      body: "The site register tracks the seven project milestones, site files, batches, and verification. It appears for people who have eSiteFolder access.",
     },
     {
-      heading: "What's new",
-      body: "Tenant admins write the full note on My profile → Notifications. Everyone else sees it once, the first time they open the app after that version.",
+      heading: "Exports",
+      body: "List exports download as Excel workbooks, with a header row you can read in Excel.",
     },
   ],
 };

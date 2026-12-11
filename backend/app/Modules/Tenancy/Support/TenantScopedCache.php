@@ -36,6 +36,25 @@ final class TenantScopedCache
         }
     }
 
+    public static function forget(string $key): void
+    {
+        if (self::shouldUseArrayStore()) {
+            Cache::store('array')->forget($key);
+
+            return;
+        }
+
+        try {
+            Cache::forget($key);
+        } catch (QueryException $exception) {
+            if (! self::isMissingCacheTable($exception)) {
+                throw $exception;
+            }
+
+            Cache::store('array')->forget($key);
+        }
+    }
+
     private static function shouldUseArrayStore(): bool
     {
         if (app()->environment('testing')) {

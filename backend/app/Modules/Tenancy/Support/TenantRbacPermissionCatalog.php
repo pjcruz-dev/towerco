@@ -94,6 +94,13 @@ final class TenantRbacPermissionCatalog
             'assets:settings:manage',
             'assets:accountability:sign',
         ],
+        'esitefolder' => [
+            'esitefolder:register:view',
+            'esitefolder:sites:view',
+            'esitefolder:sites:manage',
+            'esitefolder:documents:verify',
+            'esitefolder:libraries:restricted',
+        ],
         'dynamic_entities' => [
             'dynamic_entities:view',
             'dynamic_entities:records:manage',
@@ -122,6 +129,7 @@ final class TenantRbacPermissionCatalog
         'doc_extract' => 'DocExtract',
         'dynamic_entities' => 'Dynamic Entities',
         'asset_management' => 'Asset management',
+        'esitefolder' => 'eSiteFolder',
     ];
 
     /**

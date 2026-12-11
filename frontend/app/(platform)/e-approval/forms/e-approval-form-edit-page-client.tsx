@@ -1184,6 +1184,12 @@ export function EApprovalFormEditPageClient({ formId }: Props) {
                 formId={formId}
                 formPublished={status === "published"}
                 metadata={parsedMetadata}
+                onWorkspaceApplied={(workspace) => {
+                  setMetadataJson((prev) => {
+                    const meta = parseFormMetadataJson(prev);
+                    return JSON.stringify({ ...meta, workspace }, null, 2);
+                  });
+                }}
               />
               {workspaceSettings.enabled ? (
                 <EApprovalFormWorkspaceDashboardCard
@@ -1205,10 +1211,10 @@ export function EApprovalFormEditPageClient({ formId }: Props) {
                 description="Operational layer on top of this form — submit, approve, and print are unchanged."
               >
                 <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                  <li>Requestors see their own submissions; approvers see assigned items.</li>
-                  <li>Form admins with workspace visibility see all submissions for this form.</li>
+                  <li>Go live puts Overview, Submissions, Approvals, and Reports in the sidebar.</li>
+                  <li>Requestors and approvers use that app. Form setup stays here.</li>
+                  <li>Stopping the app removes the sidebar entry. The form stays published.</li>
                   <li>Field and workflow changes apply after you publish the form.</li>
-                  <li>Print layout, document design, signatures, and attachment merge use the Print tab.</li>
                 </ul>
               </EApprovalSectionCard>
             </TabsContent>

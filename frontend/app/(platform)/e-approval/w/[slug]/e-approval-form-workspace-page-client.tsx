@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Printer } from "lucide-react";
+import { ChevronDown, Plus, Printer } from "lucide-react";
 
 import { ConfigurableModulePageHeader } from "@/components/dashboard/configurable-module-page-header";
 import { EApprovalListShell } from "@/components/e-approval/e-approval-list-shell";
@@ -36,6 +36,12 @@ import { PaginatedListFooter } from "@/components/registry/paginated-list-footer
 import { RegistryDataTableView } from "@/components/registry/registry-data-table-view";
 import { PermissionGate } from "@/components/layout/permission-gate";
 import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLinkItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { DataTableColumnHeader } from "@/components/ui/data-table-column-header";
 import { Input } from "@/components/ui/input";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -97,7 +103,16 @@ const SOFT_HIDEABLE_WIDGET_TYPES = new Set<WorkspaceWidgetType>([
   "audit_log",
 ]);
 
-type Props = { slug: string; queue?: string | null };
+type LiveAppSurface = "overview" | "submissions" | "reports";
+
+type Props = {
+  slug: string;
+  queue?: string | null;
+  surface?: LiveAppSurface;
+  linkedFormId?: string | null;
+  settlement?: string | null;
+  status?: string | null;
+};
 
 type WorkspaceExportLayout = "submissions" | "line_items";
 
@@ -194,13 +209,27 @@ function renderColumnValue(row: EApprovalWorkspaceSubmissionRow, column: Workspa
   }
 }
 
-function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
+function EApprovalFormWorkspacePageBody({
+  slug,
+  queue = null,
+  surface = "overview",
+  linkedFormId = null,
+  settlement = null,
+  status = null,
+}: Props) {
   const router = useRouter();
   const push = useNotificationStore((s) => s.push);
   const canApprove = usePermission([permissions.eApprovalApprove]);
   const access = useEApprovalSubmissionAccess();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const linkedFormKey = linkedFormId ?? "";
+  const [formFilterSource, setFormFilterSource] = useState(linkedFormKey);
+  const [formFilter, setFormFilter] = useState(linkedFormKey);
+  if (formFilterSource !== linkedFormKey) {
+    setFormFilterSource(linkedFormKey);
+    setFormFilter(linkedFormKey);
+  }
   const [prefs, setPrefs] = useLocalStorageJsonState<WorkspacePrefs>(
     `toweros.e-approval.workspace.prefs.${slug}`,
     DEFAULT_PREFS,
@@ -293,8 +322,9 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
     setPrefs((current: WorkspacePrefs) => ({ ...current, ...patch }));
   };
   const clearQueue = () => {
-    if (queue) {
-      router.replace(`/e-approval/w/${slug}`);
+    if (queue || linkedFormId || settlement || status) {
+      const path = surface === "overview" ? `/e-approval/w/${slug}` : `/e-approval/w/${slug}/${surface}`;
+      router.replace(path);
     }
   };
   const setListMode = (mode: WorkspaceListMode) => {
@@ -315,8 +345,12 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
         statusFilter: queue === "drafts" ? "draft" : queue,
         activeViewId: queue,
       });
+      return;
     }
-  }, [queue]);
+    if (status === "approved" || status === "pending" || status === "returned" || status === "draft") {
+      patchPrefs({ awaitingMe: false, statusFilter: status, activeViewId: "all" });
+    }
+  }, [queue, status]);
 
   const dashboardQuery = useQuery({
     queryKey: ["e-approval", "workspace", slug, "dashboard-shell"],
@@ -361,11 +395,11 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
   });
 
   const dashboard = filteredDashboardQuery.data ?? dashboardShell;
-  const formId = dashboard?.form?.id ?? "";
+  const exportFormId = dashboard?.form?.id ?? "";
   const exportColumnsQuery = useQuery({
-    queryKey: ["e-approval", "workspace", slug, "export-columns", formId],
-    queryFn: () => fetchEApprovalSubmissionsExportColumns(formId),
-    enabled: Boolean(formId) && Boolean(dashboard?.viewer.can_export),
+    queryKey: ["e-approval", "workspace", slug, "export-columns", exportFormId],
+    queryFn: () => fetchEApprovalSubmissionsExportColumns(exportFormId),
+    enabled: Boolean(exportFormId) && Boolean(dashboard?.viewer.can_export),
     staleTime: 60_000,
   });
   const gridFields = exportColumnsQuery.data?.grids ?? [];
@@ -406,6 +440,21 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
       ),
     [dashboardConfig.widgets],
   );
+  const surfaceWidgets = useMemo(() => {
+    if (surface === "submissions") {
+      const table = adminEnabledWidgets.find((widget) => widget.type === "submissions_table");
+      return table ? [table] : adminEnabledWidgets.filter((widget) => widget.type === "submissions_table");
+    }
+    if (surface === "reports") {
+      return adminEnabledWidgets.filter(
+        (widget) =>
+          widget.type === "chart_by_status" ||
+          widget.type === "status_chart" ||
+          widget.type === "chart_by_subsidiary",
+      );
+    }
+    return adminEnabledWidgets.filter((widget) => widget.type !== "submissions_table");
+  }, [adminEnabledWidgets, surface]);
   const layoutMeta = useMemo(
     () =>
       adminEnabledWidgets.map((widget) => ({
@@ -433,6 +482,8 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
       department,
       resolvedMine ? 1 : 0,
       awaitingMe ? 1 : 0,
+      formFilter,
+      settlement ?? "",
     ],
     queryFn: () =>
       fetchEApprovalWorkspaceSubmissions(slug, {
@@ -446,8 +497,10 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
         subsidiary: subsidiary || undefined,
         department: department || undefined,
         awaiting_me: awaitingMe || undefined,
+        form_id: formFilter || undefined,
+        settlement: settlement || undefined,
       }),
-    enabled: Boolean(dashboardShell),
+    enabled: surface === "submissions" && Boolean(dashboardShell),
   });
 
   const linesQuery = useQuery({
@@ -477,7 +530,7 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
         department: department || undefined,
         awaiting_me: awaitingMe || undefined,
       }),
-    enabled: Boolean(dashboardShell) && listMode === "lines",
+    enabled: surface === "submissions" && Boolean(dashboardShell) && listMode === "lines",
   });
 
   const title = dashboard ? workspaceDisplayTitle(dashboard.workspace, dashboard.form.name) : "Form workspace";
@@ -572,6 +625,14 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
           >
             Open
           </Link>
+          {row.original.liquidate_href ? (
+            <Link
+              href={row.original.liquidate_href}
+              className={buttonVariants({ size: "sm", variant: "outline" })}
+            >
+              Liquidate
+            </Link>
+          ) : null}
         </div>
       ),
     });
@@ -604,7 +665,7 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
   const hasColumnFilters = Boolean(subsidiary || department || statusFilter || activeViewId !== "all" || awaitingMe);
 
   const boardWidgets = useMemo((): DashboardWidgetDef[] => {
-    return adminEnabledWidgets.flatMap((widget) => {
+    return surfaceWidgets.flatMap((widget) => {
       const hideable = SOFT_HIDEABLE_WIDGET_TYPES.has(widget.type);
       const label = WORKSPACE_WIDGET_LABELS[widget.type];
 
@@ -673,6 +734,37 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
             <EApprovalListShell
               toolbar={
                 <div className="space-y-3">
+                  {dashboard?.is_multi_form && surface === "submissions" ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={formFilter ? "ghost" : "secondary"}
+                        className="h-8"
+                        onClick={() => {
+                          setFormFilter("");
+                          setPage(1);
+                        }}
+                      >
+                        All
+                      </Button>
+                      {(dashboard.forms ?? []).map((form) => (
+                        <Button
+                          key={form.id}
+                          type="button"
+                          size="sm"
+                          variant={formFilter === form.id ? "secondary" : "ghost"}
+                          className="h-8"
+                          onClick={() => {
+                            setFormFilter(form.id);
+                            setPage(1);
+                          }}
+                        >
+                          {form.name}
+                        </Button>
+                      ))}
+                    </div>
+                  ) : null}
                   <div className="flex flex-wrap gap-2">
                     {savedViews.map((view) => (
                       <Button
@@ -802,7 +894,11 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
               getRowId={(row) => row.id}
               isLoading={submissionsQuery.isFetching && rows.length === 0}
               isEmpty={isEmpty}
-              emptyMessage="No submissions match this filter."
+              emptyMessage={
+                formFilter || statusFilter || search.trim()
+                  ? "No requests match this filter."
+                  : "No requests yet."
+              }
               enableColumnVisibility
               columnVisibilityStorageKey="toweros.table.columns.e-approval.workspace"
               sorting={sorting}
@@ -843,7 +939,7 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
     });
   }, [
     activeViewId,
-    adminEnabledWidgets,
+    surfaceWidgets,
     awaitingMe,
     canApprove,
     columns,
@@ -868,6 +964,8 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
     statusFilter,
     submissionsQuery.isFetching,
     subsidiary,
+    formFilter,
+    surface,
     subsidiaryOptions,
   ]);
 
@@ -927,16 +1025,28 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
   );
 
   return (
-    <PermissionGate requiredPermissions={[permissions.eApprovalView, permissions.eApprovalSubmissionsView]}>
+    <PermissionGate
+      requiredPermissions={
+        surface === "submissions"
+          ? [permissions.eApprovalSubmissionsView]
+          : [permissions.eApprovalView]
+      }
+    >
       <div className="space-y-5">
         <nav className="text-sm text-muted-foreground">
-          <Link href="/e-approval" className="hover:text-foreground">
-            E-Forms
-          </Link>
-          <span className="px-2">/</span>
-          <span className="text-foreground">Workspaces</span>
-          <span className="px-2">/</span>
-          <span className="text-foreground">{title}</span>
+          {surface === "overview" ? (
+            <span className="text-foreground">{title}</span>
+          ) : (
+            <>
+              <Link href={`/e-approval/w/${slug}`} className="hover:text-foreground">
+                {title}
+              </Link>
+              <span className="px-2">/</span>
+              <span className="text-foreground">
+                {surface === "submissions" ? "Submissions" : "Reports"}
+              </span>
+            </>
+          )}
         </nav>
 
         <ConfigurableModulePageHeader
@@ -1059,15 +1169,32 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
                 />
               ) : null}
               {isVisible("approvals") && canApprove ? (
-                <Link href="/e-approval/approvals?awaiting_me=1" className={buttonVariants({ size: "sm", variant: "outline" })}>
-                  My approvals
+                <Link href={`/e-approval/w/${slug}/approvals?awaiting_me=1`} className={buttonVariants({ size: "sm", variant: "outline" })}>
+                  Approvals
                 </Link>
               ) : null}
               {isVisible("new") && dashboard?.viewer.can_submit && access.allows("create") ? (
-                <Link href={dashboard.viewer.new_request_href} className={buttonVariants({ size: "sm" })}>
-                  <Plus className="h-3.5 w-3.5" />
-                  New request
-                </Link>
+                (dashboard.viewer.new_requests?.length ?? 0) > 1 ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className={buttonVariants({ size: "sm" })}>
+                      <Plus className="h-3.5 w-3.5" />
+                      New request
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {dashboard.viewer.new_requests?.map((request) => (
+                        <DropdownMenuLinkItem key={request.form_id} href={request.href}>
+                          {request.label}
+                        </DropdownMenuLinkItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
+                  <Link href={dashboard.viewer.new_request_href} className={buttonVariants({ size: "sm" })}>
+                    <Plus className="h-3.5 w-3.5" />
+                    New request
+                  </Link>
+                )
               ) : null}
             </>
           )}
@@ -1077,10 +1204,35 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
           <p className="text-sm text-destructive">Could not load workspace. Confirm the form is published and workspace is enabled.</p>
         ) : null}
 
-        <EApprovalWorkspaceDraftQueue
-          items={dashboardShell?.continue_drafts ?? []}
-          listHref={`/e-approval/w/${slug}?queue=drafts`}
-        />
+        {surface === "overview" ? (
+          <EApprovalWorkspaceDraftQueue
+            items={dashboardShell?.continue_drafts ?? []}
+            listHref={`/e-approval/w/${slug}/submissions?queue=drafts`}
+          />
+        ) : null}
+
+        {surface === "reports" && dashboard?.money ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
+              <p className="text-xs text-muted-foreground">Outstanding</p>
+              <p className="mt-1 text-xl font-medium tabular-nums">
+                {dashboard.money.outstanding.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
+              <p className="text-xs text-muted-foreground">Advanced</p>
+              <p className="mt-1 text-xl font-medium tabular-nums">
+                {dashboard.money.forecast_total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            </div>
+            <div className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
+              <p className="text-xs text-muted-foreground">Liquidated</p>
+              <p className="mt-1 text-xl font-medium tabular-nums">
+                {dashboard.money.actual_total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            </div>
+          </div>
+        ) : null}
 
         <DashboardWidgetBoard
           widgets={catalogBoardWidgets}
@@ -1102,6 +1254,22 @@ function EApprovalFormWorkspacePageBody({ slug, queue = null }: Props) {
   );
 }
 
-export function EApprovalFormWorkspacePageClient({ slug, queue = null }: Props) {
-  return <EApprovalFormWorkspacePageBody slug={slug} queue={queue} />;
+export function EApprovalFormWorkspacePageClient({
+  slug,
+  queue = null,
+  surface = "overview",
+  linkedFormId = null,
+  settlement = null,
+  status = null,
+}: Props) {
+  return (
+    <EApprovalFormWorkspacePageBody
+      slug={slug}
+      queue={queue}
+      surface={surface}
+      linkedFormId={linkedFormId}
+      settlement={settlement}
+      status={status}
+    />
+  );
 }

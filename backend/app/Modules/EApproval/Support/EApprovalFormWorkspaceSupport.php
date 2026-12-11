@@ -48,10 +48,23 @@ final class EApprovalFormWorkspaceSupport
         $workspace['acl'] = EApprovalFormWorkspaceAccessSupport::normalizeAcl(
             is_array($rawWorkspace['acl'] ?? null) ? $rawWorkspace['acl'] : null,
         );
+        $formsRaw = is_array($rawWorkspace['forms'] ?? null) ? $rawWorkspace['forms'] : [];
+        $memberIds = [];
+        foreach ($rawWorkspace['member_form_ids'] ?? [] as $memberId) {
+            $id = trim((string) $memberId);
+            if ($id !== '') {
+                $memberIds[] = $id;
+            }
+        }
+        if ($memberIds !== []) {
+            $linked = is_array($formsRaw['linked_form_ids'] ?? null) ? $formsRaw['linked_form_ids'] : [];
+            $formsRaw['linked_form_ids'] = array_values(array_unique(array_merge(array_values($linked), $memberIds)));
+        }
         $workspace['forms'] = EApprovalFormWorkspaceAccessSupport::normalizeFormsGroup(
-            is_array($rawWorkspace['forms'] ?? null) ? $rawWorkspace['forms'] : null,
+            $formsRaw,
             (string) $form->id,
         );
+        $workspace['member_form_ids'] = $workspace['forms']['linked_form_ids'];
 
         return $workspace;
     }
@@ -115,7 +128,41 @@ final class EApprovalFormWorkspaceSupport
                     : 'focused',
                 'show_export' => ($actions['show_export'] ?? false) === true,
             ],
+            'pages' => self::normalizePages($workspace['pages'] ?? null),
+            'roles' => self::normalizeRoles($workspace['roles'] ?? null),
         ];
+    }
+
+    /**
+     * @return array{overview: bool, submissions: bool, approvals: bool, reports: bool}
+     */
+    public static function normalizePages(mixed $pages): array
+    {
+        $raw = is_array($pages) ? $pages : [];
+
+        return [
+            'overview' => ($raw['overview'] ?? true) !== false,
+            'submissions' => ($raw['submissions'] ?? true) !== false,
+            'approvals' => ($raw['approvals'] ?? true) !== false,
+            'reports' => ($raw['reports'] ?? true) !== false,
+        ];
+    }
+
+    /**
+     * @return array{requestor?: string, approver?: string, coordinator?: string}
+     */
+    public static function normalizeRoles(mixed $roles): array
+    {
+        $raw = is_array($roles) ? $roles : [];
+        $normalized = [];
+        foreach (['requestor', 'approver', 'coordinator'] as $key) {
+            $name = strtolower(trim((string) ($raw[$key] ?? '')));
+            if ($name !== '') {
+                $normalized[$key] = $name;
+            }
+        }
+
+        return $normalized;
     }
 
     public static function assertUniqueSlug(?array $metadata, ?string $excludeFormId = null): void

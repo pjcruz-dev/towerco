@@ -32,6 +32,7 @@ final class TenantRbacModuleRoleTemplates
             self::docExtractRoles(),
             self::dynamicEntitiesRoles(),
             self::assetRoles(),
+            self::esitefolderRoles(),
             self::aiAssistantRoles(),
             self::legacyAliases(),
         );
@@ -258,6 +259,25 @@ final class TenantRbacModuleRoleTemplates
                 'e_approval:approve',
                 'e_approval:audit:view',
                 'e_approval:settings:manage',
+            ],
+        ];
+    }
+
+    /** @return array<string, list<string>> */
+    private static function esitefolderRoles(): array
+    {
+        return [
+            'esitefolder_viewer' => [
+                'dashboard:view',
+                'esitefolder:register:view',
+                'esitefolder:sites:view',
+            ],
+            'esitefolder_manager' => [
+                'dashboard:view',
+                'esitefolder:register:view',
+                'esitefolder:sites:view',
+                'esitefolder:sites:manage',
+                'esitefolder:documents:verify',
             ],
         ];
     }

@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useMemo, type ReactNode } from "react";
-import { LayoutDashboard } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { EApprovalAnywhereMenu, EApprovalNavTargetFrame, filterEApprovalPreviewNav, useEApprovalRolePreview } from "@/components/e-approval/e-approval-role-field-access";
 import { DocumentRegisterAnywhereMenu, DocumentRegisterNavTargetFrame, DocumentRegisterRoleAccessProvider, filterDocumentRegisterPreviewNav, useDocumentRegisterRolePreview } from "@/components/documents/document-register-role-field-access";
+import { ESiteFolderAnywhereMenu, ESiteFolderNavTargetFrame, ESiteFolderRoleAccessProvider, filterESiteFolderPreviewNav, useESiteFolderRolePreview } from "@/components/esitefolder/esitefolder-role-field-access";
 import { TicketingAnywhereMenu, TicketingNavTargetFrame, TicketingRoleAccessProvider, filterTicketingPreviewNav, useTicketingRolePreview } from "@/components/ticketing/ticketing-role-field-access";
 import { SidebarBrand } from "@/components/layout/sidebar-brand";
 import { SidebarNavGroup, type SidebarSubNavItem } from "@/components/layout/sidebar-nav-group";
@@ -32,6 +32,7 @@ import { notificationShellForPath } from "@/modules/notifications/shell";
 import { isEApprovalSampleTourActive } from "@/lib/help/e-approval-tour-fixtures";
 import { isDocExtractTourActive } from "@/lib/help/doc-extract-live-tour";
 import { isTicketingTourActive } from "@/lib/help/ticketing-live-tour";
+import { liveAppNavItem } from "@/lib/navigation/live-app-nav";
 import { isNavActive } from "@/lib/navigation/is-nav-active";
 import { applyModuleShellToGroups, compressShellFooter, resolveModuleShell, shellFooterItems } from "@/lib/navigation/module-shell";
 import { filterByTenantModules, filterTop } from "@/lib/navigation/workspace-command-index";
@@ -165,50 +166,46 @@ export function AppSidebar() {
   const eApprovalPreview = useEApprovalRolePreview();
 
   const groupsWithBadges = useMemo(() => {
-    const workspaceTopLevelItems: Array<{
-      title: string;
-      href: string;
-      icon: LucideIcon;
-    }> =
-      workspacesQuery.data?.map((workspace) => ({
-        title: workspace.title,
-        href: `/e-approval/w/${workspace.slug}`,
-        icon: LayoutDashboard,
-      })) ?? [];
+    const liveApps =
+      workspacesQuery.data
+        ?.map((workspace) => liveAppNavItem(workspace))
+        .filter((item): item is NonNullable<typeof item> => item !== null) ?? [];
 
     return groups.map((group) => {
-      let items: typeof group.items = group.items;
-
-      if (group.group === "Operations" && workspaceTopLevelItems.length > 0) {
-        const eApprovalIndex = items.findIndex((item) => item.title === "E-Forms");
-        const insertAt = eApprovalIndex >= 0 ? eApprovalIndex : items.length;
-        const workspaceNavItems = workspaceTopLevelItems.map((item) => ({
-          ...item,
-          permissions: [] as string[],
-        }));
-        items = [
-          ...items.slice(0, insertAt),
-          ...workspaceNavItems,
-          ...items.slice(insertAt),
-        ];
+      if (group.group !== "Operations" || liveApps.length === 0) {
+        return group;
       }
 
-      return { ...group, items };
+      const withoutPeers = group.items.filter(
+        (item) => !item.href?.startsWith("/e-approval/w/") && !liveApps.some((app) => app.title === item.title),
+      );
+      const eApprovalIndex = withoutPeers.findIndex((item) => item.title === "E-Forms");
+      const insertAt = eApprovalIndex >= 0 ? eApprovalIndex : withoutPeers.length;
+
+      return {
+        ...group,
+        items: [...withoutPeers.slice(0, insertAt), ...liveApps, ...withoutPeers.slice(insertAt)],
+      };
     });
   }, [groups, workspacesQuery.data]);
 
   const documentPreview = useDocumentRegisterRolePreview();
   const ticketingPreview = useTicketingRolePreview();
+  const esitefolderPreview = useESiteFolderRolePreview();
 
   const { visibleGroups, footerItems } = useMemo(() => {
-    const previewed = filterTicketingPreviewNav(
-      filterDocumentRegisterPreviewNav(
-        filterEApprovalPreviewNav(groupsWithBadges, eApprovalPreview.allowsHref, eApprovalPreview.active),
-        documentPreview.allowsHref,
-        documentPreview.active,
+    const previewed = filterESiteFolderPreviewNav(
+      filterTicketingPreviewNav(
+        filterDocumentRegisterPreviewNav(
+          filterEApprovalPreviewNav(groupsWithBadges, eApprovalPreview.allowsHref, eApprovalPreview.active),
+          documentPreview.allowsHref,
+          documentPreview.active,
+        ),
+        ticketingPreview.allowsHref,
+        ticketingPreview.active,
       ),
-      ticketingPreview.allowsHref,
-      ticketingPreview.active,
+      esitefolderPreview.allowsHref,
+      esitefolderPreview.active,
     );
     const visibleGroups = applyModuleShellToGroups(previewed, resolveModuleShell(pathname));
     return {
@@ -222,6 +219,8 @@ export function AppSidebar() {
     eApprovalPreview.allowsHref,
     groupsWithBadges,
     pathname,
+    esitefolderPreview.active,
+    esitefolderPreview.allowsHref,
     ticketingPreview.active,
     ticketingPreview.allowsHref,
   ]);
@@ -278,7 +277,11 @@ export function AppSidebar() {
                             ? (sub, link: ReactNode) => (
                                 <TicketingNavTargetFrame href={sub.href}>{link}</TicketingNavTargetFrame>
                               )
-                            : undefined
+                            : item.title === "eSiteFolder"
+                              ? (sub, link: ReactNode) => (
+                                  <ESiteFolderNavTargetFrame href={sub.href}>{link}</ESiteFolderNavTargetFrame>
+                                )
+                              : undefined
                     }
                     items={item.items.map(({ title, href, exact, section, badge }) => {
                       const pathOnly = href.split("?")[0] ?? href;
@@ -362,6 +365,13 @@ export function AppSidebar() {
                     <TicketingRoleAccessProvider key={item.title}>
                       <TicketingAnywhereMenu className="block">{node}</TicketingAnywhereMenu>
                     </TicketingRoleAccessProvider>
+                  );
+                }
+                if (item.title === "eSiteFolder") {
+                  return (
+                    <ESiteFolderRoleAccessProvider key={item.title}>
+                      <ESiteFolderAnywhereMenu className="block">{node}</ESiteFolderAnywhereMenu>
+                    </ESiteFolderRoleAccessProvider>
                   );
                 }
                 if (item.title === "E-Forms") {

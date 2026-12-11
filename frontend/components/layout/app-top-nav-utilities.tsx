@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useGlobalCommandPalette } from "@/hooks/use-global-command-palette";
 import { useEApprovalRolePreview } from "@/components/e-approval/e-approval-role-field-access";
 import { useDocumentRegisterRolePreview } from "@/components/documents/document-register-role-field-access";
+import { useESiteFolderRolePreview } from "@/components/esitefolder/esitefolder-role-field-access";
 import { useTicketingRolePreview } from "@/components/ticketing/ticketing-role-field-access";
 import { useWorkspaceNavGroups } from "@/hooks/use-workspace-nav-groups";
 import { resolveModuleShell } from "@/lib/navigation/module-shell";
@@ -112,17 +113,21 @@ export function AppTopNavUtilities() {
   const eApprovalPreview = useEApprovalRolePreview();
   const documentPreview = useDocumentRegisterRolePreview();
   const ticketingPreview = useTicketingRolePreview();
+  const esitefolderPreview = useESiteFolderRolePreview();
 
   const index = useMemo(() => {
     const built = buildWorkspaceCommandIndex(scopedUser, enabledModules, groups);
     const allow = (href: string) =>
-      eApprovalPreview.allowsHref(href) && documentPreview.allowsHref(href) && ticketingPreview.allowsHref(href);
-    if (!eApprovalPreview.active && !documentPreview.active && !ticketingPreview.active) return built;
+      eApprovalPreview.allowsHref(href) &&
+      documentPreview.allowsHref(href) &&
+      ticketingPreview.allowsHref(href) &&
+      esitefolderPreview.allowsHref(href);
+    if (!eApprovalPreview.active && !documentPreview.active && !ticketingPreview.active && !esitefolderPreview.active) return built;
     return {
       navigate: built.navigate.filter((item) => allow(item.href)),
       actions: built.actions.filter((item) => allow(item.href)),
     };
-  }, [documentPreview, eApprovalPreview, enabledModules, groups, scopedUser, ticketingPreview]);
+  }, [documentPreview, eApprovalPreview, enabledModules, esitefolderPreview, groups, scopedUser, ticketingPreview]);
 
   const lookupItems = useMemo(
     () => [...index.navigate, ...index.actions],

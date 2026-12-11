@@ -26,6 +26,7 @@ import type {
   EApprovalSubmissionListRow,
 } from "@/modules/e-approval/types";
 import type {
+  EApprovalFormWorkspaceConfig,
   EApprovalFormWorkspaceDashboard,
   EApprovalFormWorkspaceSummary,
 } from "@/modules/e-approval/form-workspace-types";
@@ -311,6 +312,8 @@ export async function fetchEApprovalFormWorkspaceDashboard(
 
 export type EApprovalWorkspaceSubmissionRow = EApprovalSubmissionListRow & {
   field_values?: Record<string, string | null>;
+  open_balance?: number | null;
+  liquidate_href?: string | null;
 };
 
 export async function fetchEApprovalWorkspaceSubmissions(
@@ -327,6 +330,8 @@ export async function fetchEApprovalWorkspaceSubmissions(
     subsidiary?: string;
     department?: string;
     awaiting_me?: boolean;
+    form_id?: string;
+    settlement?: string;
   } = {},
 ): Promise<{ data: EApprovalWorkspaceSubmissionRow[]; meta: PaginatedMeta }> {
   const response = await apiClient.get<{ data: EApprovalWorkspaceSubmissionRow[]; meta: PaginatedMeta }>(
@@ -339,6 +344,97 @@ export async function fetchEApprovalWorkspaceSubmissions(
       },
     },
   );
+  return response.data;
+}
+
+export type EApprovalGoLivePreview = {
+  published: boolean;
+  live: boolean;
+  form_family: string | null;
+  preset: "cash_expenses" | null;
+  suggested: {
+    title: string;
+    slug: string;
+    description: string | null;
+    pages: {
+      overview: boolean;
+      submissions: boolean;
+      approvals: boolean;
+      reports: boolean;
+    };
+  };
+  related_forms: Array<{
+    id: string;
+    name: string;
+    form_family: string;
+    selected: boolean;
+    owns_workspace: boolean;
+  }>;
+  roles: {
+    requestor: string;
+    approver: string;
+    coordinator: string;
+  };
+};
+
+export type EApprovalGoLiveInput = {
+  title?: string;
+  slug?: string;
+  description?: string | null;
+  pages?: EApprovalGoLivePreview["suggested"]["pages"];
+  create_roles?: boolean;
+  member_form_ids?: string[];
+  preset?: "cash_expenses" | null;
+};
+
+export async function fetchEApprovalGoLivePreview(formId: string): Promise<EApprovalGoLivePreview> {
+  const response = await apiClient.get<{ data: EApprovalGoLivePreview }>(
+    `/e-approval/forms/${formId}/go-live`,
+  );
+  return response.data.data;
+}
+
+export async function goLiveEApprovalForm(
+  formId: string,
+  input: EApprovalGoLiveInput,
+): Promise<{ workspace: EApprovalFormWorkspaceConfig; roles: EApprovalGoLivePreview["roles"] }> {
+  const response = await apiClient.post<{
+    data: {
+      workspace: EApprovalFormWorkspaceConfig;
+      roles: EApprovalGoLivePreview["roles"];
+    };
+  }>(`/e-approval/forms/${formId}/go-live`, input);
+  return response.data.data;
+}
+
+export async function stopLiveEApprovalForm(
+  formId: string,
+): Promise<{ workspace: EApprovalFormWorkspaceConfig }> {
+  const response = await apiClient.post<{
+    data: { workspace: EApprovalFormWorkspaceConfig };
+  }>(`/e-approval/forms/${formId}/stop-live`);
+  return response.data.data;
+}
+
+export async function fetchEApprovalWorkspaceApprovals(
+  slug: string,
+  params: {
+    page?: number;
+    per_page?: number;
+    status?: string;
+    awaiting_me?: boolean;
+    sort?: string;
+  } = {},
+): Promise<{ data: EApprovalApprovalRow[]; meta: PaginatedMeta }> {
+  const response = await apiClient.get<{
+    data: EApprovalApprovalRow[];
+    meta: PaginatedMeta;
+  }>(`/e-approval/workspaces/${encodeURIComponent(slug)}/approvals`, {
+    params: {
+      ...params,
+      awaiting_me: params.awaiting_me ? 1 : undefined,
+    },
+  });
   return response.data;
 }
 

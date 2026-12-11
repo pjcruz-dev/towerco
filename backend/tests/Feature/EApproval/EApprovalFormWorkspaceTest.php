@@ -624,7 +624,7 @@ final class EApprovalFormWorkspaceTest extends TestCase
             ->assertJsonPath('data.continue_drafts.0.document_no', 'DRAFT-WS-1')
             ->assertJsonPath('data.continue_drafts.0.can_continue', true)
             ->assertJsonPath('data.continue_drafts.0.href', '/e-approval/request/'.$form->id)
-            ->assertJsonPath('data.kpis.0.href', '/e-approval/w/iso-approval?queue=pending');
+            ->assertJsonPath('data.kpis.0.href', '/e-approval/w/iso-approval/submissions?queue=pending');
     }
 
     public function test_cash_advance_workspace_counts_money(): void

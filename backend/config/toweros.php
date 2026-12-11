@@ -296,6 +296,22 @@ return [
     ],
 
     /**
+     * eSiteFolder libraries. Defaults are local disks, separate from the lease binder.
+     * Point the disk names at private S3 disks when the buckets exist. Block public access,
+     * require TLS, and turn versioning on. SSE-KMS uses one CMK per bucket; leave the key
+     * ids empty until AWS is provisioned. Do not invent a key. Size limit stays on esf_settings.
+     * Restricted uploads expire sooner than general uploads.
+     */
+    'esitefolder' => [
+        'general_disk' => env('TOWEROS_ESITEFOLDER_GENERAL_DISK', 'esitefolder_general'),
+        'restricted_disk' => env('TOWEROS_ESITEFOLDER_RESTRICTED_DISK', 'esitefolder_restricted'),
+        'general_kms_key_id' => env('TOWEROS_ESITEFOLDER_GENERAL_KMS_KEY_ID'),
+        'restricted_kms_key_id' => env('TOWEROS_ESITEFOLDER_RESTRICTED_KMS_KEY_ID'),
+        'upload_ttl_minutes' => (int) env('TOWEROS_ESITEFOLDER_UPLOAD_TTL_MINUTES', 15),
+        'restricted_upload_ttl_minutes' => (int) env('TOWEROS_ESITEFOLDER_RESTRICTED_UPLOAD_TTL_MINUTES', 5),
+    ],
+
+    /**
      * Site binder documents (S3 path: {tenantId}/documents/{siteId}/...).
      */
     'documents' => [
@@ -393,7 +409,7 @@ return [
     'tenant_modules' => [
         'enabled' => array_values(array_filter(array_map(
             static fn (string $m): string => trim($m),
-            explode(',', (string) env('TOWEROS_TENANT_ENABLED_MODULES', 'core,team_access,e_approval,ticketing,doc_extract,document_register,dynamic_entities,ai_assistant')),
+            explode(',', (string) env('TOWEROS_TENANT_ENABLED_MODULES', 'core,team_access,e_approval,ticketing,doc_extract,document_register,dynamic_entities,ai_assistant,esitefolder')),
         ))),
     ],
 

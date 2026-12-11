@@ -4,15 +4,16 @@ import { useQuery } from "@tanstack/react-query";
 
 import { filterEApprovalPreviewNav, useEApprovalRolePreview } from "@/components/e-approval/e-approval-role-field-access";
 import { filterDocumentRegisterPreviewNav, useDocumentRegisterRolePreview } from "@/components/documents/document-register-role-field-access";
+import { filterESiteFolderPreviewNav, useESiteFolderRolePreview } from "@/components/esitefolder/esitefolder-role-field-access";
 import { filterTicketingPreviewNav, useTicketingRolePreview } from "@/components/ticketing/ticketing-role-field-access";
 import { useMemo } from "react";
-import { LayoutDashboard } from "lucide-react";
 
 import {
   EAPPROVAL_FORM_WORKSPACES_QUERY_KEY,
   fetchEApprovalFormWorkspaces,
 } from "@/lib/api/modules/e-approval-api";
 import { fetchWorkspaceSidebar } from "@/lib/api/modules/sidebar-nav-api";
+import { liveAppNavItem, type LiveAppNavSource } from "@/lib/navigation/live-app-nav";
 import { filterByTenantModules, filterTop } from "@/lib/navigation/workspace-command-index";
 import { resolveLucideIcon } from "@/lib/navigation/lucide-icon-registry";
 import { workspaceNavGroups, type WorkspaceTopNavItem } from "@/lib/navigation/workspace-nav-config";
@@ -31,48 +32,34 @@ export type WorkspaceNavGroupView = {
 
 function withFormWorkspaces(
   source: WorkspaceNavGroupView[],
-  workspaces: Array<{ title: string; slug: string }> | undefined,
+  workspaces: LiveAppNavSource[] | undefined,
 ): WorkspaceNavGroupView[] {
-  const workspaceItems: WorkspaceTopNavItem[] =
-    workspaces?.map((workspace) => ({
-      title: workspace.title,
-      href: `/e-approval/w/${workspace.slug}`,
-      icon: LayoutDashboard,
-      permissions: [permissions.eApprovalView],
-      module: "e_approval",
-    })) ?? [];
-
-  if (workspaceItems.length === 0) {
-    return source;
-  }
+  const liveApps = (workspaces ?? [])
+    .map((workspace) => liveAppNavItem(workspace))
+    .filter((item): item is NonNullable<typeof item> => item !== null);
 
   return source.map((group) => {
     if (group.group !== "Operations") {
       return group;
     }
 
+    const withoutNested = group.items.map((item) => {
+      if (item.title !== "E-Forms" && item.title !== "E-Approval") {
+        return item;
+      }
+      const existing = (item.items ?? []).filter((sub) => !sub.href.includes("/e-approval/w/"));
+      return { ...item, items: existing };
+    });
+
+    const withoutPeers = withoutNested.filter(
+      (item) => !item.href?.startsWith("/e-approval/w/") && !liveApps.some((app) => app.title === item.title),
+    );
+    const eApprovalIndex = withoutPeers.findIndex((item) => item.title === "E-Forms" || item.title === "E-Approval");
+    const insertAt = eApprovalIndex >= 0 ? eApprovalIndex : withoutPeers.length;
+
     return {
       ...group,
-      items: group.items.map((item) => {
-        if (item.title !== "E-Forms" && item.title !== "E-Approval") {
-          return item;
-        }
-        const existing = item.items ?? [];
-        const withoutDup = existing.filter((sub) => !workspaceItems.some((ws) => ws.href === sub.href));
-        return {
-          ...item,
-          items: [
-            ...withoutDup,
-            ...workspaceItems.map((ws) => ({
-              title: ws.title,
-              href: ws.href!,
-              section: "Workspaces",
-              permissions: ws.permissions,
-              module: ws.module,
-            })),
-          ],
-        };
-      }),
+      items: [...withoutPeers.slice(0, insertAt), ...liveApps, ...withoutPeers.slice(insertAt)],
     };
   });
 }
@@ -228,20 +215,25 @@ export function useWorkspaceNavGroups(options?: { enabled?: boolean }): {
   const eApprovalPreview = useEApprovalRolePreview();
   const documentPreview = useDocumentRegisterRolePreview();
   const ticketingPreview = useTicketingRolePreview();
+  const esitefolderPreview = useESiteFolderRolePreview();
   const previewedGroups = useMemo(
     () =>
-      filterTicketingPreviewNav(
-        filterDocumentRegisterPreviewNav(
-          filterEApprovalPreviewNav(
-            groupsWithWorkspaces,
-            eApprovalPreview.allowsHref,
-            eApprovalPreview.active,
+      filterESiteFolderPreviewNav(
+        filterTicketingPreviewNav(
+          filterDocumentRegisterPreviewNav(
+            filterEApprovalPreviewNav(
+              groupsWithWorkspaces,
+              eApprovalPreview.allowsHref,
+              eApprovalPreview.active,
+            ),
+            documentPreview.allowsHref,
+            documentPreview.active,
           ),
-          documentPreview.allowsHref,
-          documentPreview.active,
+          ticketingPreview.allowsHref,
+          ticketingPreview.active,
         ),
-        ticketingPreview.allowsHref,
-        ticketingPreview.active,
+        esitefolderPreview.allowsHref,
+        esitefolderPreview.active,
       ),
     [
       documentPreview.active,
@@ -249,6 +241,8 @@ export function useWorkspaceNavGroups(options?: { enabled?: boolean }): {
       eApprovalPreview.active,
       eApprovalPreview.allowsHref,
       groupsWithWorkspaces,
+      esitefolderPreview.active,
+      esitefolderPreview.allowsHref,
       ticketingPreview.active,
       ticketingPreview.allowsHref,
     ],
@@ -256,18 +250,22 @@ export function useWorkspaceNavGroups(options?: { enabled?: boolean }): {
 
   const catalogGroups = useMemo(
     () =>
-      filterTicketingPreviewNav(
-        filterDocumentRegisterPreviewNav(
-          filterEApprovalPreviewNav(
-            catalogWithWorkspaces,
-            eApprovalPreview.allowsHref,
-            eApprovalPreview.active,
+      filterESiteFolderPreviewNav(
+        filterTicketingPreviewNav(
+          filterDocumentRegisterPreviewNav(
+            filterEApprovalPreviewNav(
+              catalogWithWorkspaces,
+              eApprovalPreview.allowsHref,
+              eApprovalPreview.active,
+            ),
+            documentPreview.allowsHref,
+            documentPreview.active,
           ),
-          documentPreview.allowsHref,
-          documentPreview.active,
+          ticketingPreview.allowsHref,
+          ticketingPreview.active,
         ),
-        ticketingPreview.allowsHref,
-        ticketingPreview.active,
+        esitefolderPreview.allowsHref,
+        esitefolderPreview.active,
       ),
     [
       catalogWithWorkspaces,
@@ -275,6 +273,8 @@ export function useWorkspaceNavGroups(options?: { enabled?: boolean }): {
       documentPreview.allowsHref,
       eApprovalPreview.active,
       eApprovalPreview.allowsHref,
+      esitefolderPreview.active,
+      esitefolderPreview.allowsHref,
       ticketingPreview.active,
       ticketingPreview.allowsHref,
     ],

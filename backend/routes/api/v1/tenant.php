@@ -143,6 +143,8 @@ use App\Modules\EApproval\Http\Controllers\V1\EApprovalExportHistoryIndexControl
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalExportHistoryShowController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormDestroyController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormExportController;
+use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormGoLiveController;
+use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormGoLivePreviewController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormImportController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormIndexController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormLogoShowController;
@@ -156,6 +158,7 @@ use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormPublishController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormRevisionRestoreController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormRevisionsIndexController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormShowController;
+use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormStopLiveController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormStoreController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormSubsidiaryCodeDestroyController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormSubsidiaryCodeStoreController;
@@ -171,6 +174,7 @@ use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormTemplateStoreControll
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormUpdateController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormValidateController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormWorkflowPreviewController;
+use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormWorkspaceApprovalsController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormWorkspaceExportController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormWorkspaceIndexController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalFormWorkspaceLinesController;
@@ -255,6 +259,7 @@ use App\Modules\EApproval\Http\Controllers\V1\EApprovalTenantSubsidiaryLogoDestr
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalTenantSubsidiaryLogoIndexController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalTenantSubsidiaryLogoShowController;
 use App\Modules\EApproval\Http\Controllers\V1\EApprovalTenantSubsidiaryLogoStoreController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderPublicFileController;
 use App\Modules\Help\Http\Controllers\V1\HelpGuideAdminIndexController;
 use App\Modules\Help\Http\Controllers\V1\HelpGuideAdminPublishController;
 use App\Modules\Help\Http\Controllers\V1\HelpGuideAdminShowController;
@@ -351,6 +356,12 @@ Route::middleware(['throttle:e-approval-public'])->prefix('public/e-approval')->
         ->name('api.tenant.v1.e_approval.public.shared.show');
     Route::get('shared/{token}/attachments/{attachment}', EApprovalPublicSharedAttachmentDownloadController::class)
         ->name('api.tenant.v1.e_approval.public.shared.attachments.show');
+});
+
+Route::middleware(['throttle:120,1', 'tenant.module:esitefolder'])->prefix('public/esitefolder')->group(function () {
+    Route::get('files/{file}', ESiteFolderPublicFileController::class)
+        ->whereUuid('file')
+        ->name('api.tenant.v1.esitefolder.public.files.show');
 });
 
 Route::middleware(['tenant.sanctum', 'auth:sanctum', 'auth.session', 'auth.mfa', 'auth.passkey'])->group(function () {
@@ -519,6 +530,7 @@ Route::middleware(['tenant.sanctum', 'auth:sanctum', 'auth.session', 'auth.mfa',
     Route::get('e-approval/workspaces/{slug}/export', EApprovalFormWorkspaceExportController::class)->name('api.tenant.v1.e_approval.workspaces.export');
     Route::get('e-approval/workspaces/{slug}/lines', EApprovalFormWorkspaceLinesController::class)->name('api.tenant.v1.e_approval.workspaces.lines');
     Route::get('e-approval/workspaces/{slug}/submissions', EApprovalFormWorkspaceSubmissionsController::class)->name('api.tenant.v1.e_approval.workspaces.submissions');
+    Route::get('e-approval/workspaces/{slug}/approvals', EApprovalFormWorkspaceApprovalsController::class)->name('api.tenant.v1.e_approval.workspaces.approvals');
     Route::get('e-approval/form-templates', EApprovalFormTemplatesIndexController::class)->name('api.tenant.v1.e_approval.form_templates.index');
     Route::post('e-approval/form-templates', EApprovalFormTemplateStoreController::class)->name('api.tenant.v1.e_approval.form_templates.store');
     Route::post('e-approval/form-templates/custom', EApprovalFormTemplateCustomStoreController::class)->name('api.tenant.v1.e_approval.form_templates.custom.store');
@@ -549,6 +561,9 @@ Route::middleware(['tenant.sanctum', 'auth:sanctum', 'auth.session', 'auth.mfa',
     Route::put('e-approval/forms/{form}', EApprovalFormUpdateController::class)->name('api.tenant.v1.e_approval.forms.update');
     Route::delete('e-approval/forms/{form}', EApprovalFormDestroyController::class)->name('api.tenant.v1.e_approval.forms.destroy');
     Route::post('e-approval/forms/{form}/publish', EApprovalFormPublishController::class)->name('api.tenant.v1.e_approval.forms.publish');
+    Route::get('e-approval/forms/{form}/go-live', EApprovalFormGoLivePreviewController::class)->name('api.tenant.v1.e_approval.forms.go_live.show');
+    Route::post('e-approval/forms/{form}/go-live', EApprovalFormGoLiveController::class)->name('api.tenant.v1.e_approval.forms.go_live');
+    Route::post('e-approval/forms/{form}/stop-live', EApprovalFormStopLiveController::class)->name('api.tenant.v1.e_approval.forms.stop_live');
     Route::get('e-approval/forms/{form}/public-links', EApprovalPublicFormLinkIndexController::class)->name('api.tenant.v1.e_approval.forms.public_links.index');
     Route::post('e-approval/forms/{form}/public-links', EApprovalPublicFormLinkStoreController::class)->name('api.tenant.v1.e_approval.forms.public_links.store');
     Route::get('e-approval/forms/{form}/public-share-url', EApprovalFormPublicShareUrlController::class)->name('api.tenant.v1.e_approval.forms.public_share_url');
@@ -669,6 +684,7 @@ Route::middleware(['tenant.sanctum', 'auth:sanctum', 'auth.session', 'auth.mfa',
     Route::delete('e-approval/document-links/{link}', EApprovalDocumentLinkDestroyController::class)->name('api.tenant.v1.e_approval.document_links.destroy');
     Route::post('auth/mfa/recovery-codes/regenerate', [TenantAuthController::class, 'mfaRecoveryCodesRegenerate'])->name('api.tenant.v1.auth.mfa.recovery_codes.regenerate');
 
+    require __DIR__.'/esitefolder.php';
     require __DIR__.'/dynamic-entities.php';
     require __DIR__.'/assets.php';
     require __DIR__.'/automation.php';

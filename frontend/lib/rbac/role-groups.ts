@@ -60,6 +60,7 @@ const MODULE_GROUP_ORDER: { id: string; label: string; prefix: string }[] = [
   { id: "ai_assistant", label: "AI Assistant", prefix: "ai_assistant_" },
   { id: "doc_extract", label: "DocExtract", prefix: "doc_extract_" },
   { id: "dynamic_entities", label: "Dynamic Entities", prefix: "dynamic_entities_" },
+  { id: "esitefolder", label: "eSiteFolder", prefix: "esitefolder_" },
 ];
 
 const TIER_ORDER = [

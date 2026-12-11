@@ -17,7 +17,7 @@ describe("resolveWorkspaceBreadcrumbs", () => {
 
   it("maps nested e-approval routes", () => {
     expect(resolveWorkspaceBreadcrumbs("/e-approval/submissions/new")).toEqual([
-      { label: "E-Approval", href: "/e-approval" },
+      { label: "E-Forms", href: "/e-approval" },
       { label: "Submissions", href: "/e-approval/submissions" },
       { label: "New request" },
     ]);

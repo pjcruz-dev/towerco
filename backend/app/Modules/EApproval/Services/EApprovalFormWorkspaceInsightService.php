@@ -167,7 +167,11 @@ final class EApprovalFormWorkspaceInsightService
             return null;
         }
 
-        return '/e-approval/w/'.$slug.'?queue='.$queue;
+        if ($queue === 'awaiting') {
+            return '/e-approval/w/'.$slug.'/approvals?awaiting_me=1';
+        }
+
+        return '/e-approval/w/'.$slug.'/submissions?queue='.$queue;
     }
 
     public static function formatMoney(float $amount): string
@@ -247,5 +251,109 @@ final class EApprovalFormWorkspaceInsightService
         }
 
         return $amounts;
+    }
+
+    /**
+     * @param  Builder<EApprovalSubmission>  $scopedQuery
+     * @param  array<string, list<string>>  $families
+     * @return array{open: int, unliquidated: int, reimbursements_30d: int}
+     */
+    public function cashPackCounts(Builder $scopedQuery, array $families): array
+    {
+        $cashAdvanceIds = $families['cash_advance'] ?? [];
+        $open = 0;
+        $unliquidated = 0;
+        if ($cashAdvanceIds !== []) {
+            $approvedIds = (clone $scopedQuery)
+                ->whereIn('form_id', $cashAdvanceIds)
+                ->where('status', EApprovalSubmissionStatus::APPROVED)
+                ->select('e_approval_submissions.id');
+            $requested = $this->fieldAmounts($approvedIds, 'requested_amount');
+            $reimbursed = $this->reimbursedByParent($approvedIds);
+            foreach ($requested as $id => $amount) {
+                $used = $reimbursed[$id] ?? 0.0;
+                if (($amount - $used) <= 0.009) {
+                    continue;
+                }
+                $open++;
+                if ($used <= 0.009) {
+                    $unliquidated++;
+                }
+            }
+        }
+
+        $reimbursementIds = $families['reimbursement'] ?? [];
+        $reimbursements = 0;
+        if ($reimbursementIds !== []) {
+            $reimbursements = (clone $scopedQuery)
+                ->whereIn('form_id', $reimbursementIds)
+                ->where('created_at', '>=', Carbon::now()->subDays(30))
+                ->where('status', '!=', EApprovalSubmissionStatus::DRAFT)
+                ->count();
+        }
+
+        return [
+            'open' => $open,
+            'unliquidated' => $unliquidated,
+            'reimbursements_30d' => $reimbursements,
+        ];
+    }
+
+    /**
+     * @param  list<string>  $parentIds
+     * @return array<string, float>
+     */
+    public function openBalances(array $parentIds): array
+    {
+        if ($parentIds === []) {
+            return [];
+        }
+
+        $idQuery = DB::table('e_approval_submissions')->select('id')->whereIn('id', $parentIds);
+        $requested = $this->fieldAmounts($idQuery, 'requested_amount');
+        $reimbursed = $this->reimbursedByParent($idQuery);
+        $balances = [];
+        foreach ($parentIds as $parentId) {
+            $id = (string) $parentId;
+            $balances[$id] = round(max(0, ($requested[$id] ?? 0.0) - ($reimbursed[$id] ?? 0.0)), 2);
+        }
+
+        return $balances;
+    }
+
+    /**
+     * @param  Builder<EApprovalSubmission>  $scopedQuery
+     * @param  list<string>  $cashAdvanceFormIds
+     * @return list<string>
+     */
+    public function unliquidatedCashAdvanceIds(Builder $scopedQuery, array $cashAdvanceFormIds): array
+    {
+        if ($cashAdvanceFormIds === []) {
+            return [];
+        }
+
+        $approvedIds = (clone $scopedQuery)
+            ->whereIn('form_id', $cashAdvanceFormIds)
+            ->where('status', EApprovalSubmissionStatus::APPROVED)
+            ->pluck('id')
+            ->map(static fn ($id): string => (string) $id)
+            ->all();
+        if ($approvedIds === []) {
+            return [];
+        }
+
+        $idQuery = DB::table('e_approval_submissions')->select('id')->whereIn('id', $approvedIds);
+        $requested = $this->fieldAmounts($idQuery, 'requested_amount');
+        $reimbursed = $this->reimbursedByParent($idQuery);
+        $ids = [];
+        foreach ($approvedIds as $id) {
+            $used = $reimbursed[$id] ?? 0.0;
+            $amount = $requested[$id] ?? 0.0;
+            if ($used <= 0.009 && ($amount - $used) > 0.009) {
+                $ids[] = $id;
+            }
+        }
+
+        return $ids;
     }
 }

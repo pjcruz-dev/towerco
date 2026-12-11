@@ -135,6 +135,15 @@ export function mergeWorkspaceIntoMetadata(
   if (existingWorkspace.forms) {
     workspace.forms = existingWorkspace.forms as EApprovalFormWorkspaceConfig["forms"];
   }
+  if (existingWorkspace.pages) {
+    workspace.pages = existingWorkspace.pages as EApprovalFormWorkspaceConfig["pages"];
+  }
+  if (existingWorkspace.roles) {
+    workspace.roles = existingWorkspace.roles as EApprovalFormWorkspaceConfig["roles"];
+  }
+  if (Array.isArray(existingWorkspace.member_form_ids)) {
+    workspace.member_form_ids = existingWorkspace.member_form_ids as string[];
+  }
 
   next.workspace = workspace;
   return next;

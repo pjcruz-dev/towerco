@@ -56,7 +56,11 @@ class TenantRbacBaselineService
         $templates = TenantRbacModuleRoleTemplates::all();
 
         foreach ($templates as $roleName => $permissions) {
-            $this->seedRoleIfMissing($guard, $roleName, $this->filterEnabled($permissions, $enabled));
+            $filtered = $this->filterEnabled($permissions, $enabled);
+            $this->seedRoleIfMissing($guard, $roleName, $filtered);
+            if (str_starts_with($roleName, 'esitefolder_')) {
+                $this->grantTemplateWhenModuleUnset($guard, $roleName, $filtered);
+            }
         }
 
         // Owner keeps the full enabled set. Every other role is seeded once, then edited in Role Management.
@@ -156,6 +160,42 @@ class TenantRbacBaselineService
         }
 
         $role->syncPermissions($permissions);
+    }
+
+    /**
+     * A role created before its module permissions existed keeps only dashboard:view.
+     * Grant the template once. A later edit that still holds any module permission is left alone.
+     *
+     * @param  list<string>  $permissions
+     */
+    private function grantTemplateWhenModuleUnset(string $guard, string $name, array $permissions): void
+    {
+        $modulePermissions = array_values(array_filter(
+            $permissions,
+            static fn (string $permission): bool => $permission !== 'dashboard:view',
+        ));
+
+        if ($modulePermissions === []) {
+            return;
+        }
+
+        $role = TenantRole::query()
+            ->where('name', $name)
+            ->where('guard_name', $guard)
+            ->first();
+
+        if ($role === null) {
+            return;
+        }
+
+        $role->load('permissions:id,name');
+        $current = $role->permissions->pluck('name')->all();
+
+        if (array_intersect($current, $modulePermissions) !== []) {
+            return;
+        }
+
+        $role->givePermissionTo($modulePermissions);
     }
 
     /**

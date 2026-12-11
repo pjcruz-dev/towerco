@@ -28,7 +28,7 @@ import {
 } from "@/hooks/use-dashboard-layout-prefs";
 import { useEApprovalListView } from "@/hooks/use-e-approval-list-view";
 import { useServerTableSort } from "@/hooks/use-server-table-sort";
-import { fetchEApprovalApprovalsIndex } from "@/lib/api/modules/e-approval-api";
+import { fetchEApprovalApprovalsIndex, fetchEApprovalWorkspaceApprovals, fetchEApprovalFormWorkspaces, EAPPROVAL_FORM_WORKSPACES_QUERY_KEY } from "@/lib/api/modules/e-approval-api";
 import { isEApprovalSampleTourActive } from "@/lib/help/e-approval-tour-fixtures";
 import { permissions } from "@/lib/rbac/permissions";
 import {
@@ -52,7 +52,13 @@ const APPROVAL_API_TO_COLUMN: Record<string, string> = {
   document_no: "document",
 };
 
-export function EApprovalApprovalsPageClient({ formFamily }: { formFamily?: string } = {}) {
+export function EApprovalApprovalsPageClient({
+  formFamily,
+  workspaceSlug,
+}: {
+  formFamily?: string;
+  workspaceSlug?: string;
+} = {}) {
   const searchParams = useSearchParams();
   const [page, setPage] = useState(1);
   const [awaitingMe, setAwaitingMe] = useState(true);
@@ -78,17 +84,34 @@ export function EApprovalApprovalsPageClient({ formFamily }: { formFamily?: stri
     setPage(1);
   }, [sort]);
 
+  const workspacesQuery = useQuery({
+    queryKey: [...EAPPROVAL_FORM_WORKSPACES_QUERY_KEY],
+    queryFn: fetchEApprovalFormWorkspaces,
+    enabled: Boolean(workspaceSlug),
+    staleTime: 60_000,
+  });
+  const workspaceTitle =
+    workspacesQuery.data?.find((workspace) => workspace.slug === workspaceSlug)?.title ?? "Overview";
+
   const { data, isFetching, isError } = useQuery({
-    queryKey: ["e-approval", "approvals", page, awaitingMe, sort, formFamily ?? ""],
+    queryKey: ["e-approval", "approvals", page, awaitingMe, sort, formFamily ?? "", workspaceSlug ?? ""],
     queryFn: () =>
-      fetchEApprovalApprovalsIndex({
-        page,
-        per_page: PER_PAGE,
-        status: awaitingMe ? "pending" : "all",
-        awaiting_me: awaitingMe,
-        sort,
-        form_family: formFamily,
-      }),
+      workspaceSlug
+        ? fetchEApprovalWorkspaceApprovals(workspaceSlug, {
+            page,
+            per_page: PER_PAGE,
+            status: awaitingMe ? "pending" : "all",
+            awaiting_me: awaitingMe,
+            sort,
+          })
+        : fetchEApprovalApprovalsIndex({
+            page,
+            per_page: PER_PAGE,
+            status: awaitingMe ? "pending" : "all",
+            awaiting_me: awaitingMe,
+            sort,
+            form_family: formFamily,
+          }),
   });
 
   const rows = data?.data ?? [];
@@ -307,9 +330,13 @@ export function EApprovalApprovalsPageClient({ formFamily }: { formFamily?: stri
       <div className="space-y-5">
         <LiveProductTourHost />
         <nav className="text-sm text-muted-foreground">
-          <EApprovalBackLink href={formFamily ? "/documents/controlled" : "/e-approval"}>
-            {formFamily ? "EDCS" : "Dashboard"}
-          </EApprovalBackLink>
+          {workspaceSlug ? (
+            <EApprovalBackLink href={`/e-approval/w/${workspaceSlug}`}>{workspaceTitle}</EApprovalBackLink>
+          ) : (
+            <EApprovalBackLink href={formFamily ? "/documents/controlled" : "/e-approval"}>
+              {formFamily ? "EDCS" : "Dashboard"}
+            </EApprovalBackLink>
+          )}
         </nav>
         <ConfigurableModulePageHeader
           defaults={E_APPROVAL_APPROVALS_PAGE_CHROME}

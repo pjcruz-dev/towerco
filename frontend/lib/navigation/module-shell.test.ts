@@ -17,6 +17,11 @@ describe("resolveModuleShell", () => {
     expect(resolveModuleShell("/ticketing/tickets/new").id).toBe("ticketing");
     expect(resolveModuleShell("/documents/controlled").id).toBe("document_register");
     expect(resolveModuleShell("/doc-extract/batches").id).toBe("doc_extract");
+    expect(resolveModuleShell("/esitefolder").id).toBe("esitefolder");
+    expect(resolveModuleShell("/esitefolder/sites").id).toBe("esitefolder");
+    expect(resolveModuleShell("/esitefolder/batches").id).toBe("esitefolder");
+    expect(resolveModuleShell("/esitefolder/verification").id).toBe("esitefolder");
+    expect(resolveModuleShell("/esitefolder/tracking").id).toBe("esitefolder");
     expect(resolveModuleShell("/help/e-approval/finance").id).toBe("e_approval");
     expect(resolveModuleShell("/users/roles").id).toBe("administration");
     expect(resolveModuleShell("/admin/system").id).toBe("administration");

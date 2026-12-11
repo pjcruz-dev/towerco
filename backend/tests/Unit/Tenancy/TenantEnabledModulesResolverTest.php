@@ -35,6 +35,7 @@ class TenantEnabledModulesResolverTest extends TestCase
             'dynamic_entities',
             'ai_assistant',
             'asset_management',
+            'esitefolder',
         ], $resolver->toggleableModules());
     }
 

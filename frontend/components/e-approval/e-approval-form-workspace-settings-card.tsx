@@ -1,16 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 
+import { EApprovalFormGoLiveSheet } from "@/components/e-approval/e-approval-form-go-live-sheet";
 import { EApprovalSectionCard } from "@/components/e-approval/e-approval-section-card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  EAPPROVAL_FORM_WORKSPACES_QUERY_KEY,
+  stopLiveEApprovalForm,
+} from "@/lib/api/modules/e-approval-api";
+import { getErrorMessage } from "@/lib/api/error";
 import {
   isIsoDocumentControlMetadata,
   isValidWorkspaceSlug,
@@ -20,6 +28,8 @@ import {
   workspacePreviewHref,
   type FormWorkspaceEditorSettings,
 } from "@/modules/e-approval/form-workspace-config";
+import type { EApprovalFormWorkspaceConfig } from "@/modules/e-approval/form-workspace-types";
+import { useNotificationStore } from "@/stores/notification-store";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -29,6 +39,7 @@ type Props = {
   formId?: string;
   formPublished: boolean;
   metadata: Record<string, unknown>;
+  onWorkspaceApplied?: (workspace: EApprovalFormWorkspaceConfig) => void;
   disabled?: boolean;
 };
 
@@ -39,8 +50,12 @@ export function EApprovalFormWorkspaceSettingsCard({
   formId,
   formPublished,
   metadata,
+  onWorkspaceApplied,
   disabled,
 }: Props) {
+  const push = useNotificationStore((state) => state.push);
+  const queryClient = useQueryClient();
+  const [goLiveOpen, setGoLiveOpen] = useState(false);
   const patch = (partial: Partial<FormWorkspaceEditorSettings>) => {
     onChange({ ...value, ...partial });
   };
@@ -49,36 +64,78 @@ export function EApprovalFormWorkspaceSettingsCard({
   const slugPreview = slugifyWorkspaceSlug(value.slug || formName);
   const showIsoPreset = isIsoDocumentControlMetadata(metadata);
   const previewHref = workspacePreviewHref(slugPreview);
+  const stopLive = useMutation({
+    mutationFn: () => stopLiveEApprovalForm(formId!),
+    onSuccess: async (result) => {
+      onWorkspaceApplied?.(result.workspace);
+      await queryClient.invalidateQueries({ queryKey: [...EAPPROVAL_FORM_WORKSPACES_QUERY_KEY] });
+      push({
+        level: "success",
+        title: "App stopped",
+        message: "The sidebar entry is gone. The form stays published and existing requests stay.",
+      });
+    },
+    onError: (error) => {
+      push({ level: "error", title: "Could not stop the app", message: getErrorMessage(error) });
+    },
+  });
 
   return (
     <EApprovalSectionCard
-      title="Form workspace"
-      description="Give this form its own dashboard with KPIs, filtered submissions, and a sidebar entry — no code required."
+      title="Live app"
+      description="Go live to give this form its own sidebar: Overview, Submissions, Approvals, and Reports."
     >
-      <label className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-3 py-3">
         <span>
-          <span className="block text-sm font-medium text-foreground">Enable workspace</span>
+          <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+            {value.enabled ? <StatusBadge tone="success">Live</StatusBadge> : "Not live"}
+          </span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
-            Published forms get a dedicated page at /e-approval/w/your-slug.
+            {formPublished
+              ? value.enabled
+                ? `Open at /e-approval/w/${slugPreview}`
+                : "Publish is done. Go live when people should start using it."
+              : "Publish the form before it can go live."}
           </span>
         </span>
-        <Switch
-          checked={value.enabled}
-          disabled={disabled}
-          onCheckedChange={(checked) => {
-            if (checked && !value.slug.trim()) {
-              onChange({
-                ...value,
-                enabled: true,
-                slug: slugifyWorkspaceSlug(formName),
-                title: value.title.trim() || formName.trim(),
-              });
-              return;
-            }
-            patch({ enabled: checked });
-          }}
+        <span className="flex flex-wrap items-center gap-2">
+          {value.enabled && formId ? (
+            <>
+              <Link href={previewHref} className={buttonVariants({ size: "sm", variant: "outline" })}>
+                <ExternalLink className="h-3.5 w-3.5" />
+                Open app
+              </Link>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={disabled || stopLive.isPending}
+                onClick={() => stopLive.mutate()}
+              >
+                Stop app
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              disabled={disabled || !formPublished || !formId}
+              onClick={() => setGoLiveOpen(true)}
+            >
+              Go live
+            </Button>
+          )}
+        </span>
+      </div>
+      {formId ? (
+        <EApprovalFormGoLiveSheet
+          formId={formId}
+          formName={formName}
+          open={goLiveOpen}
+          onOpenChange={setGoLiveOpen}
+          onApplied={(workspace) => onWorkspaceApplied?.(workspace)}
         />
-      </label>
+      ) : null}
 
       {value.enabled ? (
         <div className="mt-4 space-y-4">

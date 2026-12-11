@@ -8,6 +8,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
@@ -25,10 +27,14 @@ type ModuleListToolbarProps = {
   onExport?: (format: ModuleListExportFormat) => void | Promise<void>;
   exportDisabled?: boolean;
   showExport?: boolean;
-  /** When > 0, Export label becomes "Export selected (N)". */
+  /** When > 0, Export label becomes "Export selected (N)" unless all-sites export is also offered. */
   selectedCount?: number;
   /** Clear cross-page selection (shown when selectedCount > 0). */
   onClearSelection?: () => void;
+  /** Export every row matching the current filters, ignoring the page selection. */
+  onExportAll?: (format: ModuleListExportFormat) => void | Promise<void>;
+  /** Shown on the all-sites menu item, for example the filtered total. */
+  exportAllCount?: number;
   /** Optional export submenu items (e.g. Submissions vs Line items). */
   exportMenuExtra?: ReactNode;
   onPrint?: () => void | Promise<void>;
@@ -52,6 +58,8 @@ export function ModuleListToolbar({
   showExport = true,
   selectedCount = 0,
   onClearSelection,
+  onExportAll,
+  exportAllCount,
   exportMenuExtra,
   onPrint,
   onPrintAll,
@@ -62,15 +70,21 @@ export function ModuleListToolbar({
   const [exporting, setExporting] = useState<ModuleListExportFormat | null>(null);
   const [printing, setPrinting] = useState<"page" | "all" | null>(null);
 
-  const runExport = async (format: ModuleListExportFormat) => {
-    if (!onExport || exporting) return;
+  const runExport = async (format: ModuleListExportFormat, scope: "selected" | "all" = "selected") => {
+    const handler = scope === "all" ? onExportAll : onExport;
+    if (!handler || exporting) return;
     setExporting(format);
     try {
-      await onExport(format);
+      await handler(format);
     } finally {
       setExporting(null);
     }
   };
+
+  const offerAll = Boolean(onExportAll) && selectedCount > 0;
+  const allLabel = exportAllCount != null && exportAllCount > 0
+    ? `All sites (${exportAllCount.toLocaleString()})`
+    : "All sites";
 
   const runPrint = async (scope: "page" | "all") => {
     const handler = scope === "all" ? onPrintAll : onPrint;
@@ -110,12 +124,13 @@ export function ModuleListToolbar({
                 data-help="dx-list-export"
               >
                 {exporting ? <Spinner className="size-3.5" /> : <Download className="size-3.5" aria-hidden />}
-                {selectedCount > 0 ? `Export selected (${selectedCount})` : "Export"}
+                {selectedCount > 0 && !offerAll ? `Export selected (${selectedCount})` : "Export"}
               </Button>
             }
           />
-          <DropdownMenuContent align="end" className="min-w-[10rem]" data-help="module-list-export-menu">
+          <DropdownMenuContent align="end" className="min-w-[12rem]" data-help="module-list-export-menu">
             {exportMenuExtra}
+            {offerAll ? <DropdownMenuLabel>Selected ({selectedCount.toLocaleString()})</DropdownMenuLabel> : null}
             <DropdownMenuItem
               disabled={exportDisabled || exporting !== null}
               onClick={() => void runExport("csv")}
@@ -130,6 +145,26 @@ export function ModuleListToolbar({
               <FileSpreadsheet className="size-3.5" aria-hidden />
               Excel (XLSX)
             </DropdownMenuItem>
+            {offerAll ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>{allLabel}</DropdownMenuLabel>
+                <DropdownMenuItem
+                  disabled={exportDisabled || exporting !== null}
+                  onClick={() => void runExport("csv", "all")}
+                >
+                  <FileText className="size-3.5" aria-hidden />
+                  CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={exportDisabled || exporting !== null}
+                  onClick={() => void runExport("xlsx", "all")}
+                >
+                  <FileSpreadsheet className="size-3.5" aria-hidden />
+                  Excel (XLSX)
+                </DropdownMenuItem>
+              </>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}

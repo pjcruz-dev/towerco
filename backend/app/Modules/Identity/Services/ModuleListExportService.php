@@ -8,6 +8,7 @@ use App\Core\Services\AbstractDomainService;
 use App\Core\Support\ExcelWorkbookWriter;
 use App\Core\Support\ModuleListPrintableHtml;
 use App\Modules\DocExtract\Services\DocExtractBatchService;
+use App\Modules\ESiteFolder\Services\ESiteFolderSiteService;
 use App\Modules\Identity\Jobs\ProcessModuleListExportJob;
 use App\Modules\Identity\Models\ModuleListExport;
 use App\Modules\Identity\Models\TenantUser;
@@ -67,8 +68,12 @@ class ModuleListExportService extends AbstractDomainService
         return $export;
     }
 
-    public function process(string $exportId, DocExtractBatchService $batches, TicketingTicketService $tickets): void
-    {
+    public function process(
+        string $exportId,
+        DocExtractBatchService $batches,
+        TicketingTicketService $tickets,
+        ESiteFolderSiteService $sites,
+    ): void {
         $export = ModuleListExport::query()->find($exportId);
         if ($export === null) {
             return;
@@ -87,6 +92,7 @@ class ModuleListExportService extends AbstractDomainService
             $filters = is_array($export->filters_json) ? $export->filters_json : [];
             $limit = ModuleListExport::ASYNC_MAX_ROWS;
             $format = (string) $export->format;
+            $matrix = null;
 
             if ((string) $export->module === 'doc-extract') {
                 $rows = $batches->exportListRows(
@@ -111,6 +117,10 @@ class ModuleListExportService extends AbstractDomainService
                         'failed_count' => '',
                         'message' => '',
                     ]);
+            } elseif ((string) $export->module === 'esitefolder') {
+                $matrix = $sites->exportMatrix($filters, $limit);
+                $rows = array_slice($matrix, 2);
+                $headers = $matrix[1] ?? ['Site ID'];
             } elseif ((string) $export->module === 'ticketing') {
                 $user = $export->user;
                 if ($user === null) {
@@ -143,7 +153,27 @@ class ModuleListExportService extends AbstractDomainService
             }
             $path = $dir.DIRECTORY_SEPARATOR.$export->filename;
 
-            if ($format === 'xlsx') {
+            if ($matrix !== null && $format === 'xlsx') {
+                $writer = new ExcelWorkbookWriter;
+                $writer->addSheet('Sites', $matrix, [
+                    'header_rows' => 2,
+                    'header_heights' => [72, 108],
+                ]);
+                file_put_contents($path, $writer->toBinaryString());
+            } elseif ($matrix !== null) {
+                $handle = fopen($path, 'wb');
+                if ($handle === false) {
+                    throw new \RuntimeException('Unable to open export file.');
+                }
+                fwrite($handle, "\xEF\xBB\xBF");
+                foreach ($matrix as $line) {
+                    fputcsv($handle, array_map(
+                        static fn (mixed $cell): string => ESiteFolderSiteService::exportPlainCell(is_array($cell) ? $cell : (string) $cell),
+                        $line,
+                    ));
+                }
+                fclose($handle);
+            } elseif ($format === 'xlsx') {
                 $sheetRows = [$headers];
                 foreach ($rows as $row) {
                     $sheetRows[] = array_map(

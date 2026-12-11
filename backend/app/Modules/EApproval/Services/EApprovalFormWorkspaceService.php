@@ -18,6 +18,7 @@ use App\Modules\Identity\Models\TenantUser;
 use App\Modules\Tenancy\Support\TenantScopedCache;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final class EApprovalFormWorkspaceService
@@ -52,6 +53,12 @@ final class EApprovalFormWorkspaceService
         }
 
         return null;
+    }
+
+    public function forgetPublishedSlugMap(): void
+    {
+        $tenantId = (string) (tenant('id') ?? 'unknown');
+        TenantScopedCache::forget("e_approval:workspace_slug_map:{$tenantId}");
     }
 
     /**
@@ -104,6 +111,10 @@ final class EApprovalFormWorkspaceService
             return true;
         }
 
+        if (EApprovalFormWorkspaceAccessSupport::viewerIsAppCoordinator($viewer, $workspace)) {
+            return true;
+        }
+
         return ($workspace['actions']['show_export'] ?? false) === true
             && $viewer->can('e_approval:forms:manage');
     }
@@ -126,6 +137,11 @@ final class EApprovalFormWorkspaceService
             }
 
             $title = trim((string) ($config['title'] ?? '')) ?: (string) $form->name;
+            $pages = EApprovalFormWorkspaceAccessSupport::visiblePageKeys($viewer, $config);
+            if ($pages === []) {
+                continue;
+            }
+
             $items[] = [
                 'form_id' => (string) $form->id,
                 'form_name' => (string) $form->name,
@@ -133,6 +149,7 @@ final class EApprovalFormWorkspaceService
                 'title' => $title,
                 'description' => trim((string) ($config['description'] ?? '')) ?: null,
                 'is_multi_form' => ($config['forms']['mode'] ?? 'single') === 'multi',
+                'pages' => $pages,
             ];
         }
 
@@ -311,8 +328,25 @@ final class EApprovalFormWorkspaceService
             ];
         }
 
-        $money = $this->insights->moneySummary($form, $scopedQuery);
-        if ($money !== null) {
+        $packForms = EApprovalForm::query()->whereIn('id', $formIds)->get();
+        $families = $this->formIdsByFamily($packForms);
+        $isCashPack = isset($families['cash_advance'])
+            && (isset($families['liquidation']) || isset($families['reimbursement']));
+        $moneyForm = $form;
+        $moneyQuery = $scopedQuery;
+        if ($isCashPack) {
+            $cashAdvanceForm = $packForms->first(
+                static fn (EApprovalForm $item): bool => in_array((string) $item->id, $families['cash_advance'], true),
+            );
+            if ($cashAdvanceForm instanceof EApprovalForm) {
+                $moneyForm = $cashAdvanceForm;
+                $moneyQuery = (clone $scopedQuery)->whereIn('form_id', $families['cash_advance']);
+            }
+        }
+        $money = $this->insights->moneySummary($moneyForm, $moneyQuery);
+        if ($isCashPack) {
+            $kpis = $this->cashPackKpis($workspace, $families, $scopedQuery, $awaitingMyApproval, $viewer);
+        } elseif ($money !== null) {
             $kpis = [
                 [
                     'key' => 'outstanding',
@@ -373,15 +407,31 @@ final class EApprovalFormWorkspaceService
         $recentActivity = $this->recentActivity(clone $scopedQuery);
         $recentAudit = $this->recentWorkspaceAudit($formIds);
 
-        $linkedForms = EApprovalForm::query()
-            ->whereIn('id', $formIds)
-            ->get(['id', 'name'])
-            ->map(static fn (EApprovalForm $item): array => [
-                'id' => (string) $item->id,
-                'name' => (string) $item->name,
-            ])
+        $linkedForms = $packForms
+            ->map(static function (EApprovalForm $item): array {
+                $meta = is_array($item->metadata_json) ? $item->metadata_json : [];
+                $family = trim((string) ($meta['form_family'] ?? ''));
+
+                return [
+                    'id' => (string) $item->id,
+                    'name' => (string) $item->name,
+                    'form_family' => $family !== '' ? $family : null,
+                ];
+            })
             ->values()
             ->all();
+
+        $newRequests = [];
+        foreach ($packForms as $packForm) {
+            $meta = is_array($packForm->metadata_json) ? $packForm->metadata_json : [];
+            $family = trim((string) ($meta['form_family'] ?? ''));
+            $newRequests[] = [
+                'form_id' => (string) $packForm->id,
+                'form_family' => $family !== '' ? $family : null,
+                'label' => self::newRequestLabel($family, (string) $packForm->name),
+                'href' => $this->newRequestHrefForForm($packForm, $workspace),
+            ];
+        }
 
         return [
             'form' => [
@@ -418,6 +468,7 @@ final class EApprovalFormWorkspaceService
                 'can_manage_form' => $canManageForm,
                 'list_scope' => $canViewAll ? 'all' : 'own',
                 'new_request_href' => $newRequestHref,
+                'new_requests' => $newRequests,
             ],
         ];
     }
@@ -431,11 +482,129 @@ final class EApprovalFormWorkspaceService
             return true;
         }
 
+        if (EApprovalFormWorkspaceAccessSupport::viewerIsAppCoordinator($viewer, $workspace)) {
+            return true;
+        }
+
         if ($viewer->can('e_approval:forms:manage') && ($workspace['visibility'] ?? 'own') === 'workspace_all') {
             return true;
         }
 
         return false;
+    }
+
+    /**
+     * @param  Collection<int, EApprovalForm>  $forms
+     * @return array<string, list<string>>
+     */
+    private function formIdsByFamily($forms): array
+    {
+        $families = [];
+        foreach ($forms as $form) {
+            $metadata = is_array($form->metadata_json) ? $form->metadata_json : [];
+            $family = strtolower(trim((string) ($metadata['form_family'] ?? '')));
+            if ($family === '') {
+                continue;
+            }
+            $families[$family][] = (string) $form->id;
+        }
+
+        return $families;
+    }
+
+    /**
+     * @param  array<string, mixed>  $workspace
+     * @param  array<string, list<string>>  $families
+     * @param  Builder<EApprovalSubmission>  $scopedQuery
+     * @return list<array<string, mixed>>
+     */
+    private function cashPackKpis(
+        array $workspace,
+        array $families,
+        Builder $scopedQuery,
+        int $awaitingMyApproval,
+        TenantUser $viewer,
+    ): array {
+        $slug = trim((string) ($workspace['slug'] ?? ''));
+        $base = '/e-approval/w/'.$slug;
+        $counts = $this->insights->cashPackCounts($scopedQuery, $families);
+        $cashAdvanceId = $families['cash_advance'][0] ?? '';
+        $reimbursementId = $families['reimbursement'][0] ?? '';
+        $from = Carbon::now()->subDays(30)->toDateString();
+
+        $kpis = [
+            [
+                'key' => 'open_cash_advances',
+                'label' => 'Open cash advances',
+                'value' => (string) $counts['open'],
+                'change' => 'Approved, with balance left',
+                'tone' => $counts['open'] > 0 ? 'warning' : 'success',
+                'href' => $cashAdvanceId !== ''
+                    ? $base.'/submissions?form_id='.$cashAdvanceId.'&status=approved'
+                    : null,
+            ],
+            [
+                'key' => 'unliquidated',
+                'label' => 'Unliquidated',
+                'value' => (string) $counts['unliquidated'],
+                'change' => 'No liquidation filed yet',
+                'tone' => $counts['unliquidated'] > 0 ? 'warning' : 'success',
+                'href' => $cashAdvanceId !== ''
+                    ? $base.'/submissions?form_id='.$cashAdvanceId.'&status=approved&settlement=unliquidated'
+                    : null,
+            ],
+            [
+                'key' => 'reimbursements_30d',
+                'label' => 'Reimbursements this period',
+                'value' => (string) $counts['reimbursements_30d'],
+                'change' => 'Last 30 days',
+                'tone' => 'default',
+                'href' => $reimbursementId !== ''
+                    ? $base.'/submissions?form_id='.$reimbursementId.'&from='.$from
+                    : $base.'/submissions',
+            ],
+        ];
+
+        if ($viewer->can('e_approval:approve')) {
+            $kpis[] = [
+                'key' => 'awaiting_my_approval',
+                'label' => 'Awaiting you',
+                'value' => (string) $awaitingMyApproval,
+                'change' => 'Your approval queue for this app',
+                'tone' => $awaitingMyApproval > 0 ? 'warning' : 'success',
+                'href' => $base.'/approvals?awaiting_me=1',
+            ];
+        }
+
+        return $kpis;
+    }
+
+    private static function newRequestLabel(string $family, string $formName): string
+    {
+        return match ($family) {
+            'cash_advance' => 'New cash advance',
+            'liquidation' => 'New liquidation',
+            'reimbursement' => 'New reimbursement',
+            default => 'New '.$formName,
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $workspace
+     */
+    private function newRequestHrefForForm(EApprovalForm $form, array $workspace): string
+    {
+        $metadata = is_array($form->metadata_json) ? $form->metadata_json : [];
+        $family = trim((string) ($metadata['form_family'] ?? ''));
+        $mode = (string) ($workspace['actions']['new_request_mode'] ?? 'focused');
+        if ($mode === 'standard') {
+            return '/e-approval/request/'.(string) $form->id;
+        }
+        if ($family === EApprovalFormWorkspaceSupport::ISO_FORM_FAMILY) {
+            return '/documents/controlled/new?form_id='.(string) $form->id.'&controlled_mode=new';
+        }
+
+        return '/e-approval/focus/'.(string) $form->id;
     }
 
     /**

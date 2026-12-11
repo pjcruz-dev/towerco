@@ -20,6 +20,7 @@ final class TenantEnabledModulesResolver
         'dynamic_entities',
         'ai_assistant',
         'asset_management',
+        'esitefolder',
     ];
 
     /** @var array<string, string> */
@@ -33,6 +34,7 @@ final class TenantEnabledModulesResolver
         'dynamic_entities' => 'Dynamic Entities',
         'ai_assistant' => 'AI Assistant',
         'asset_management' => 'Asset management',
+        'esitefolder' => 'eSiteFolder',
     ];
 
     /** @var array<string, string> */
@@ -44,6 +46,7 @@ final class TenantEnabledModulesResolver
         'dynamic_entities' => 'Dynamic entity packs, records, fields, reports, and workflows.',
         'ai_assistant' => 'In-app assistant for workflows, permissions, and how-to guidance.',
         'asset_management' => 'IT asset register, assignment, repair, and offboarding.',
+        'esitefolder' => 'Approved site document register for the seven project milestones.',
     ];
 
     /**

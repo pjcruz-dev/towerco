@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/sheet";
 import { EApprovalAnywhereMenu, EApprovalNavTargetFrame } from "@/components/e-approval/e-approval-role-field-access";
 import { DocumentRegisterAnywhereMenu, DocumentRegisterNavTargetFrame, DocumentRegisterRoleAccessProvider } from "@/components/documents/document-register-role-field-access";
+import { ESiteFolderAnywhereMenu, ESiteFolderNavTargetFrame, ESiteFolderRoleAccessProvider } from "@/components/esitefolder/esitefolder-role-field-access";
 import { TicketingAnywhereMenu, TicketingNavTargetFrame, TicketingRoleAccessProvider } from "@/components/ticketing/ticketing-role-field-access";
 import { useWorkspaceNavGroups, type WorkspaceNavGroupView } from "@/hooks/use-workspace-nav-groups";
 import { isNavActive } from "@/lib/navigation/is-nav-active";
@@ -609,7 +610,11 @@ export function AppTopNav() {
                     ? (sub: { href: string }, link: ReactNode) => (
                         <TicketingNavTargetFrame href={sub.href}>{link}</TicketingNavTargetFrame>
                       )
-                    : undefined;
+                    : item.title === "eSiteFolder"
+                      ? (sub: { href: string }, link: ReactNode) => (
+                          <ESiteFolderNavTargetFrame href={sub.href}>{link}</ESiteFolderNavTargetFrame>
+                        )
+                      : undefined;
             const dropdown = (
               <TopNavDropdown
                 item={item}
@@ -630,6 +635,13 @@ export function AppTopNav() {
                 <TicketingRoleAccessProvider key={key}>
                   <TicketingAnywhereMenu className="block">{dropdown}</TicketingAnywhereMenu>
                 </TicketingRoleAccessProvider>
+              );
+            }
+            if (item.title === "eSiteFolder") {
+              return (
+                <ESiteFolderRoleAccessProvider key={key}>
+                  <ESiteFolderAnywhereMenu className="block">{dropdown}</ESiteFolderAnywhereMenu>
+                </ESiteFolderRoleAccessProvider>
               );
             }
             if (item.title === "E-Forms") {

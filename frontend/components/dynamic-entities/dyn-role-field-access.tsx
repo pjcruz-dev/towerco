@@ -48,6 +48,7 @@ const ICON_CLASS: Record<FieldAccessLevel, string> = {
 
 const ENTITY_MENU_MODULE: Record<string, string> = {
   ticketing_ticket: "ticketing",
+  esf_site: "esitefolder",
   e_approval_submission: "e_approval",
   controlled_document: "document_register",
   it_asset: "asset_management",
@@ -434,12 +435,15 @@ export function RoleRowActionsMenuItems({
   columns = [],
   always = false,
   actions = DEFAULT_ROLE_ACTIONS,
+  granted,
 }: {
   columns?: ReadonlyArray<{ id: string; label: string }>;
   /** Keep the action rows visible before a role is chosen, so every surface shows the same menu. */
   always?: boolean;
   /** Actions this module actually has. Defaults to the Assets set. */
   actions?: ReadonlyArray<{ action: EntityAccessAction; label: string }>;
+  /** False when the role's permissions cannot perform the action. The row stays, marked no access. */
+  granted?: (action: EntityAccessAction) => boolean;
 } = {}) {
   const access = useRoleFieldAccessContext();
   if (!access?.canManageRoles) return null;
@@ -457,20 +461,27 @@ export function RoleRowActionsMenuItems({
         {access.selected ? `${roleName} · Actions` : "Actions"}
       </ContextMenuLabel>
       {actions.map((item) => {
-        const allowed = access.entityAllows(item.action);
+        const roleCan = granted ? granted(item.action) : true;
+        const allowed = roleCan && access.entityAllows(item.action);
+        const state = !roleCan ? "no-access" : allowed ? "shown" : "hidden";
         return (
           <ContextMenuItem
             key={item.action}
-            disabled={locked}
-            onClick={() => access.setEntityAction(item.action, !allowed)}
+            disabled={locked || !roleCan}
+            onClick={() => {
+              if (!roleCan) return;
+              access.setEntityAction(item.action, !access.entityAllows(item.action));
+            }}
           >
-            {allowed ? (
+            {state === "shown" ? (
               <Lock className="size-3.5 text-emerald-600" />
             ) : (
               <EyeOff className="size-3.5 text-destructive" />
             )}
             <span className="flex-1">{item.label}</span>
-            <span className="text-xs text-muted-foreground">{allowed ? "Shown" : "Hidden"}</span>
+            <span className="text-xs text-muted-foreground">
+              {state === "no-access" ? "No access" : state === "hidden" ? "Hidden" : "Shown"}
+            </span>
           </ContextMenuItem>
         );
       })}

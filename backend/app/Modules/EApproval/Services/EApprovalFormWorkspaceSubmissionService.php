@@ -19,6 +19,7 @@ final class EApprovalFormWorkspaceSubmissionService
         private readonly EApprovalSubmissionService $submissions,
         private readonly EApprovalFormValueDisplayService $valueDisplay,
         private readonly EApprovalRoleFieldAccess $roleAccess,
+        private readonly EApprovalFormWorkspaceInsightService $insights,
     ) {}
 
     /**
@@ -42,6 +43,7 @@ final class EApprovalFormWorkspaceSubmissionService
         ?string $subsidiary = null,
         ?string $department = null,
         ?string $awaitingApproverId = null,
+        ?array $onlyIds = null,
     ): array {
         $dashboard = is_array($workspace['dashboard'] ?? null) ? $workspace['dashboard'] : [];
         $columns = is_array($dashboard['table_columns'] ?? null) ? $dashboard['table_columns'] : [];
@@ -68,15 +70,44 @@ final class EApprovalFormWorkspaceSubmissionService
             $subsidiary,
             $department,
             $awaitingApproverId,
+            $onlyIds,
         );
 
-        $rows = $paginator->getCollection()->map(function (EApprovalSubmission $submission) use ($fieldsByName, $fieldNames, $viewer): array {
+        $memberForms = $this->memberForms($formIds);
+        $liquidationFormId = null;
+        $familyByFormId = [];
+        foreach ($memberForms as $memberForm) {
+            $metadata = is_array($memberForm->metadata_json) ? $memberForm->metadata_json : [];
+            $family = strtolower(trim((string) ($metadata['form_family'] ?? '')));
+            $familyByFormId[(string) $memberForm->id] = $family;
+            if ($family === 'liquidation') {
+                $liquidationFormId = (string) $memberForm->id;
+            }
+        }
+        $cashAdvanceIds = [];
+        foreach ($paginator->getCollection() as $submission) {
+            $family = $familyByFormId[(string) $submission->form_id] ?? '';
+            if ($family === 'cash_advance' && $submission->status === 'approved') {
+                $cashAdvanceIds[] = (string) $submission->id;
+            }
+        }
+        $balances = $this->insights->openBalances($cashAdvanceIds);
+
+        $rows = $paginator->getCollection()->map(function (EApprovalSubmission $submission) use ($fieldsByName, $fieldNames, $viewer, $liquidationFormId, $balances, $familyByFormId): array {
             $row = $this->roleAccess->redactListRow($viewer, $submission->toListRow());
             $row['field_values'] = $this->roleAccess->redactFieldMap(
                 $viewer,
                 $this->fieldValuesForSubmission($submission, $fieldsByName, $fieldNames),
                 'table',
             );
+            $id = (string) $submission->id;
+            $family = $familyByFormId[(string) $submission->form_id] ?? '';
+            if ($family === 'cash_advance' && array_key_exists($id, $balances)) {
+                $row['open_balance'] = $balances[$id];
+                if ($liquidationFormId !== null && $balances[$id] > 0 && $submission->status === 'approved') {
+                    $row['liquidate_href'] = '/e-approval/focus/'.$liquidationFormId.'?parent='.$id;
+                }
+            }
 
             return $row;
         })->values()->all();
@@ -160,5 +191,18 @@ final class EApprovalFormWorkspaceSubmissionService
         }
 
         return $mapped;
+    }
+
+    /**
+     * @param  list<string>  $formIds
+     * @return Collection<int, EApprovalForm>
+     */
+    private function memberForms(array $formIds): Collection
+    {
+        if ($formIds === []) {
+            return collect();
+        }
+
+        return EApprovalForm::query()->whereIn('id', $formIds)->get();
     }
 }

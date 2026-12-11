@@ -89,9 +89,7 @@ function pushPathSegments(parts: string[], startIndex: number, crumbs: Workspace
     const isLast = index === parts.length - 1;
     const pathPrefix = parts.slice(0, index + 1).join("/");
     const label = labelForSegment(segment, pathPrefix, isLast);
-    const href = isLast ? undefined : `/${pathPrefix}`;
-
-    crumbs.push({ label, href });
+    crumbs.push(isLast ? { label } : { label, href: `/${pathPrefix}` });
   }
 
   return crumbs;
@@ -115,6 +113,18 @@ export function resolveWorkspaceBreadcrumbs(pathname: string): WorkspaceBreadcru
   if (moduleRoot) {
     if (parts.length === 1) {
       return [];
+    }
+
+    if (root === "e-approval" && parts[1] === "w" && parts[2]) {
+      const appHref = `/e-approval/w/${parts[2]}`;
+      const appLabel = formatSegment(parts[2]);
+      if (parts.length === 3) {
+        return [{ label: appLabel }];
+      }
+      return [
+        { label: appLabel, href: appHref },
+        { label: labelForSegment(parts[3]!, parts.slice(0, 4).join("/"), true) },
+      ];
     }
 
     const crumbs: WorkspaceBreadcrumb[] = [{ label: moduleRoot.label, href: moduleRoot.href }];

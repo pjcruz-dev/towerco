@@ -34,6 +34,18 @@ export type EApprovalFormWorkspaceConfig = {
     mode?: "single" | "multi";
     linked_form_ids?: string[];
   };
+  pages?: {
+    overview?: boolean;
+    submissions?: boolean;
+    approvals?: boolean;
+    reports?: boolean;
+  };
+  roles?: {
+    requestor?: string;
+    approver?: string;
+    coordinator?: string;
+  };
+  member_form_ids?: string[];
   dashboard?: {
     widgets?: Array<{
       id: string;
@@ -67,6 +79,7 @@ export type EApprovalFormWorkspaceSummary = {
   title: string;
   description: string | null;
   is_multi_form?: boolean;
+  pages?: Array<"overview" | "submissions" | "approvals" | "reports">;
 };
 
 export type EApprovalFormWorkspaceDashboard = {
@@ -77,7 +90,7 @@ export type EApprovalFormWorkspaceDashboard = {
     status: string;
     category: string;
   };
-  forms: Array<{ id: string; name: string }>;
+  forms: Array<{ id: string; name: string; form_family?: string | null }>;
   is_multi_form: boolean;
   workspace: EApprovalFormWorkspaceConfig;
   dashboard: NonNullable<EApprovalFormWorkspaceConfig["dashboard"]>;
@@ -156,6 +169,12 @@ export type EApprovalFormWorkspaceDashboard = {
     can_manage_form: boolean;
     list_scope: "own" | "all";
     new_request_href: string;
+    new_requests?: Array<{
+      form_id: string;
+      form_family?: string | null;
+      label: string;
+      href: string;
+    }>;
   };
 };
 

@@ -38,6 +38,7 @@ class RoleCatalogService
         'doc_extract_' => 'doc_extract',
         'dynamic_entities_' => 'dynamic_entities',
         'assets_' => 'asset_management',
+        'esitefolder_' => 'esitefolder',
     ];
 
     public function __construct(

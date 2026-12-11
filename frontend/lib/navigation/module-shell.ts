@@ -55,6 +55,15 @@ export const MODULE_SHELLS: readonly ModuleShell[] = [
     modules: ["doc_extract"],
   },
   {
+    id: "esitefolder",
+    kind: "module",
+    title: "eSiteFolder",
+    sectionTitle: "eSiteFolder",
+    homeHref: "/esitefolder",
+    prefixes: ["/esitefolder"],
+    modules: ["esitefolder"],
+  },
+  {
     id: "asset_management",
     kind: "module",
     title: "Assets",

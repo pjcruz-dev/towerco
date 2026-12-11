@@ -48,11 +48,12 @@ final class ApprovalDecisionService
         bool $awaitingMeOnly,
         ?string $sort = null,
         ?string $formFamily = null,
+        ?array $formIds = null,
     ): LengthAwarePaginator {
         $page = max(1, $page);
         $perPage = max(1, min(100, $perPage));
 
-        $ranked = $this->rankedApprovalsQuery($viewer, $status, $awaitingMeOnly, $formFamily);
+        $ranked = $this->rankedApprovalsQuery($viewer, $status, $awaitingMeOnly, $formFamily, $formIds);
         $total = (clone $ranked)->count();
 
         [$column, $direction] = AllowlistedSort::resolve(
@@ -109,6 +110,7 @@ final class ApprovalDecisionService
         ?string $status,
         bool $awaitingMeOnly,
         ?string $formFamily = null,
+        ?array $formIds = null,
     ): Builder {
         $viewerId = (string) $viewer->id;
         $pending = EApprovalApprovalStatus::PENDING;
@@ -121,6 +123,10 @@ final class ApprovalDecisionService
         if ($formFamily !== null && $formFamily !== '') {
             $inner->join('e_approval_forms as eaf', 'eaf.id', '=', 'eas.form_id')
                 ->where('eaf.metadata_json->form_family', $formFamily);
+        }
+
+        if ($formIds !== null && $formIds !== []) {
+            $inner->whereIn('eas.form_id', $formIds);
         }
 
         if ($awaitingMeOnly) {

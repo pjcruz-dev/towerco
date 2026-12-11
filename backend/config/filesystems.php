@@ -68,6 +68,22 @@ return [
             'report' => false,
         ],
 
+        'esitefolder_general' => [
+            'driver' => 'local',
+            'root' => storage_path('app/esitefolder-general'),
+            'serve' => false,
+            'throw' => false,
+            'report' => false,
+        ],
+
+        'esitefolder_restricted' => [
+            'driver' => 'local',
+            'root' => storage_path('app/esitefolder-restricted'),
+            'serve' => false,
+            'throw' => false,
+            'report' => false,
+        ],
+
     ],
 
     /*

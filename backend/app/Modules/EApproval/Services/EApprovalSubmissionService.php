@@ -76,6 +76,7 @@ final class EApprovalSubmissionService
         ?string $subsidiary = null,
         ?string $department = null,
         ?string $awaitingApproverId = null,
+        ?array $onlyIds = null,
     ): LengthAwarePaginator {
         $query = EApprovalSubmission::query();
 
@@ -83,6 +84,14 @@ final class EApprovalSubmissionService
             $query->whereIn('form_id', $formIds);
         } elseif ($formId !== null && $formId !== '') {
             $query->where('form_id', $formId);
+        }
+
+        if ($onlyIds !== null) {
+            if ($onlyIds === []) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereIn('id', $onlyIds);
+            }
         }
 
         if (! $canViewAll) {

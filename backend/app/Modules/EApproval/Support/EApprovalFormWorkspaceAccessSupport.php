@@ -123,6 +123,58 @@ final class EApprovalFormWorkspaceAccessSupport
     }
 
     /**
+     * Pages this viewer is allowed to open. The sidebar omits the rest.
+     *
+     * @param  array<string, mixed>  $workspace
+     * @return list<string>
+     */
+    public static function visiblePageKeys(TenantUser $viewer, array $workspace): array
+    {
+        $pages = is_array($workspace['pages'] ?? null)
+            ? $workspace['pages']
+            : EApprovalFormWorkspaceSupport::normalizePages(null);
+        $keys = [];
+
+        if (($pages['overview'] ?? true) === true && $viewer->can('e_approval:view')) {
+            $keys[] = 'overview';
+        }
+
+        if (
+            ($pages['submissions'] ?? true) === true
+            && ($viewer->can('e_approval:submissions:view') || $viewer->can('e_approval:submissions:create'))
+        ) {
+            $keys[] = 'submissions';
+        }
+
+        if (($pages['approvals'] ?? true) === true && $viewer->can('e_approval:approve')) {
+            $keys[] = 'approvals';
+        }
+
+        $roles = is_array($workspace['roles'] ?? null) ? $workspace['roles'] : [];
+        $coordinator = trim((string) ($roles['coordinator'] ?? ''));
+        $canReport = $viewer->can('e_approval:audit:view')
+            || $viewer->can('e_approval:forms:manage')
+            || ($coordinator !== '' && $viewer->hasRole($coordinator));
+
+        if (($pages['reports'] ?? true) === true && $canReport) {
+            $keys[] = 'reports';
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @param  array<string, mixed>  $workspace
+     */
+    public static function viewerIsAppCoordinator(TenantUser $viewer, array $workspace): bool
+    {
+        $roles = is_array($workspace['roles'] ?? null) ? $workspace['roles'] : [];
+        $coordinator = trim((string) ($roles['coordinator'] ?? ''));
+
+        return $coordinator !== '' && $viewer->hasRole($coordinator);
+    }
+
+    /**
      * @param  array<string, mixed>  $workspace
      * @return list<string>
      */

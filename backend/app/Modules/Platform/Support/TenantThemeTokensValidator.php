@@ -77,6 +77,7 @@ final class TenantThemeTokensValidator
         'doc_extract',
         'asset_management',
         'dynamic_entities',
+        'esitefolder',
     ];
 
     /**

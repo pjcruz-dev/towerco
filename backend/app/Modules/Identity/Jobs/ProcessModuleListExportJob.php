@@ -7,6 +7,7 @@ namespace App\Modules\Identity\Jobs;
 use App\Core\Jobs\AbstractQueuedJob;
 use App\Models\Tenant;
 use App\Modules\DocExtract\Services\DocExtractBatchService;
+use App\Modules\ESiteFolder\Services\ESiteFolderSiteService;
 use App\Modules\Identity\Services\ModuleListExportService;
 use App\Modules\Ticketing\Services\TicketingTicketService;
 use Illuminate\Support\Facades\Log;
@@ -29,6 +30,7 @@ final class ProcessModuleListExportJob extends AbstractQueuedJob
         ModuleListExportService $exports,
         DocExtractBatchService $batches,
         TicketingTicketService $tickets,
+        ESiteFolderSiteService $sites,
     ): void {
         $tenant = Tenant::query()->find($this->tenantId);
         if ($tenant === null) {
@@ -40,8 +42,8 @@ final class ProcessModuleListExportJob extends AbstractQueuedJob
             return;
         }
 
-        $tenant->run(function () use ($exports, $batches, $tickets): void {
-            $exports->process($this->exportId, $batches, $tickets);
+        $tenant->run(function () use ($exports, $batches, $tickets, $sites): void {
+            $exports->process($this->exportId, $batches, $tickets, $sites);
         });
     }
 }
