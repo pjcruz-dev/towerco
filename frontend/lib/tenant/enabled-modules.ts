@@ -10,6 +10,7 @@ export const TENANT_MODULE_LABELS: Record<string, string> = {
   dynamic_entities: "Dynamic Entities",
   ai_assistant: "AI Assistant",
   asset_management: "Asset management",
+  esitefolder: "eSiteFolder",
 };
 
 export const TENANT_MODULE_DESCRIPTIONS: Record<string, string> = {
@@ -21,6 +22,7 @@ export const TENANT_MODULE_DESCRIPTIONS: Record<string, string> = {
   dynamic_entities: "Dynamic entity packs, records, fields, reports, and workflows.",
   ai_assistant: "In-app assistant for workflows, permissions, and how-to guidance.",
   asset_management: "IT asset inventory, assignment, repair, and offboarding.",
+  esitefolder: "Approved site document register for the seven project milestones.",
 };
 
 /** Optional modules superadmins can enable per tenant (must stay aligned with backend TOGGLEABLE_MODULES). */
@@ -32,6 +34,7 @@ export const TOGGLEABLE_WORKSPACE_MODULES = [
   "dynamic_entities",
   "ai_assistant",
   "asset_management",
+  "esitefolder",
 ] as const;
 
 type WorkspaceModulesCatalog = {
@@ -68,6 +71,7 @@ export const PLATFORM_TENANT_MODULE_BADGE_ORDER = [
   "dynamic_entities",
   "ai_assistant",
   "asset_management",
+  "esitefolder",
 ] as const;
 
 export function resolveEnabledModulesForUser(
