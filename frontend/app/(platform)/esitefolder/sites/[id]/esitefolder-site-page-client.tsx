@@ -41,6 +41,7 @@ import {
 } from "@/lib/api/modules/esitefolder-api";
 import { hasPermission, permissions } from "@/lib/rbac/permissions";
 import type {
+  ESiteFolderStoredFile,
   ESiteFolderWorkspaceDocument,
   ESiteFolderWorkspaceMilestone,
 } from "@/modules/esitefolder/types";
@@ -97,6 +98,19 @@ function actionError(error: unknown): string {
     if (data?.message) return data.message;
   }
   return getErrorMessage(error);
+}
+
+function filedWhen(value: string | null): string {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function filedBy(file: ESiteFolderStoredFile): string {
+  const who = file.uploaded_by_name?.trim() || "Unknown";
+  const when = filedWhen(file.created_at);
+  const version = `v${String(file.version).padStart(2, "0")}`;
+  return when === "" ? `${who} · ${version}` : `${who} · ${when} · ${version}`;
 }
 
 function canUpload(document: ESiteFolderWorkspaceDocument): boolean {
@@ -462,7 +476,7 @@ function MilestoneCard({
                 {milestone.documents.map((document) => (
                   <tr key={document.code} className="border-b border-border last:border-0 hover:bg-muted/30">
                     <td className="px-3 py-2.5 align-middle font-mono text-xs font-medium text-foreground">{document.code}</td>
-                    <td className="px-3 py-2.5 align-middle text-foreground">
+                    <td className="max-w-sm px-3 py-2.5 align-top text-foreground">
                       {document.name}
                       {document.sub_codes ? (
                         <span className="mt-1 block text-xs text-muted-foreground">
@@ -481,10 +495,10 @@ function MilestoneCard({
                         </ul>
                       ) : null}
                       {document.latest_file ? (
-                        <span className="mt-1 block text-xs text-muted-foreground">
+                        <span className="mt-1 block break-all text-xs text-muted-foreground">
                           <button
                             type="button"
-                            className="font-mono text-foreground underline-offset-4 hover:underline"
+                            className="text-left font-mono text-foreground underline-offset-4 hover:underline"
                             onClick={() => void downloadESiteFolderFile(document.latest_file?.id ?? "", document.latest_file?.display_name ?? "file.pdf")}
                           >
                             {document.latest_file.display_name}
@@ -501,8 +515,38 @@ function MilestoneCard({
                           >
                             Preview
                           </button>
-                          {document.file_count > 1 ? ` · ${document.file_count} versions` : ""}
                         </span>
+                      ) : null}
+                      {document.latest_file ? (
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          Uploaded by {filedBy(document.latest_file)}
+                        </span>
+                      ) : null}
+                      {(document.previous_files ?? []).length > 0 ? (
+                        <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
+                          {(document.previous_files ?? []).map((file) => (
+                            <li key={file.id} className="break-all">
+                              Previous ·{" "}
+                              <button
+                                type="button"
+                                className="text-left font-mono text-foreground underline-offset-4 hover:underline"
+                                onClick={() => void downloadESiteFolderFile(file.id, file.display_name)}
+                              >
+                                {file.display_name}
+                              </button>
+                              {" · "}
+                              {filedBy(file)}
+                              {" · "}
+                              <button
+                                type="button"
+                                className="text-foreground underline-offset-4 hover:underline"
+                                onClick={() => setChosenFile({ id: file.id, name: file.display_name })}
+                              >
+                                Preview
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
                       ) : null}
                     </td>
                     <td className="px-3 py-2.5 align-middle text-foreground">{document.gate}</td>

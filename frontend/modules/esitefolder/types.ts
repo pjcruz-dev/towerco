@@ -107,6 +107,7 @@ export type ESiteFolderStoredFile = {
   sub_code: string | null;
   scan_state: string;
   created_at: string | null;
+  uploaded_by_name: string | null;
 };
 
 export type ESiteFolderWorkspaceDocument = {
@@ -124,6 +125,7 @@ export type ESiteFolderWorkspaceDocument = {
   remarks: ESiteFolderRemark[];
   file_count: number;
   latest_file: ESiteFolderStoredFile | null;
+  previous_files: ESiteFolderStoredFile[];
 };
 
 export type ESiteFolderWorkspaceBatch = {

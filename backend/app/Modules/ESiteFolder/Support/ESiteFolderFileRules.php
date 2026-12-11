@@ -64,7 +64,7 @@ final class ESiteFolderFileRules
     /**
      * @return array<string, mixed>|null
      */
-    public static function summary(?ESiteFolderFile $file): ?array
+    public static function summary(?ESiteFolderFile $file, ?string $uploadedByName = null): ?array
     {
         if ($file === null) {
             return null;
@@ -77,6 +77,7 @@ final class ESiteFolderFileRules
             'sub_code' => $file->sub_code,
             'scan_state' => (string) $file->scan_state,
             'created_at' => $file->created_at?->toIso8601String(),
+            'uploaded_by_name' => $uploadedByName,
         ];
     }
 }

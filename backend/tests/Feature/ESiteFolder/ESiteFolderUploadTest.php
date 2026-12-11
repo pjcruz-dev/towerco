@@ -129,6 +129,19 @@ final class ESiteFolderUploadTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.version', 2);
 
+        $workspace = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/esitefolder/sites/'.$siteId.'/workspace');
+        $workspace->assertOk();
+        $d08 = collect($workspace->json('data.milestones'))
+            ->flatMap(static fn (array $milestone): array => $milestone['documents'] ?? [])
+            ->firstWhere('code', 'D08');
+        $this->assertIsArray($d08);
+        $this->assertSame('Test Admin', $d08['latest_file']['uploaded_by_name']);
+        $this->assertSame(2, $d08['latest_file']['version']);
+        $this->assertSame('Test Admin', $d08['previous_files'][0]['uploaded_by_name']);
+        $this->assertSame(1, $d08['previous_files'][0]['version']);
+
         $this->storePdf($siteId, null, 'D09', null, $this->pdf)
             ->assertCreated()
             ->assertJsonPath('data.version', 1);

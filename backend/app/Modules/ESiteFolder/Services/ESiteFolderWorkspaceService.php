@@ -10,7 +10,6 @@ use App\Modules\ESiteFolder\Models\ESiteFolderRegisterItem;
 use App\Modules\ESiteFolder\Models\ESiteFolderRemark;
 use App\Modules\ESiteFolder\Models\ESiteFolderSite;
 use App\Modules\ESiteFolder\Models\ESiteFolderSiteRequirement;
-use App\Modules\ESiteFolder\Support\ESiteFolderFileRules;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Collection;
 
@@ -45,6 +44,7 @@ final class ESiteFolderWorkspaceService
             ->orderByDesc('id')
             ->get()
             ->groupBy('register_code');
+        $names = $this->uploaderNames($files);
 
         $summary = $this->requirements->summarize($rows, $registerByCode);
         $presented = $this->sites->present($site->fresh() ?? $site, true, [
@@ -55,7 +55,7 @@ final class ESiteFolderWorkspaceService
             'site' => $presented,
             'completion' => $summary,
             'batches' => $this->batchesFor($site),
-            'milestones' => $this->milestones($site, $register, $rows, $remarks, $files),
+            'milestones' => $this->milestones($site, $register, $rows, $remarks, $files, $names),
         ];
     }
 
@@ -64,9 +64,10 @@ final class ESiteFolderWorkspaceService
      * @param  Collection<string, ESiteFolderSiteRequirement>  $rows
      * @param  Collection<string, Collection<int, ESiteFolderRemark>>  $remarks
      * @param  Collection<string, Collection<int, ESiteFolderFile>>  $files
+     * @param  Collection<string, string>  $names
      * @return list<array<string, mixed>>
      */
-    private function milestones(ESiteFolderSite $site, Collection $register, Collection $rows, Collection $remarks, Collection $files): array
+    private function milestones(ESiteFolderSite $site, Collection $register, Collection $rows, Collection $remarks, Collection $files, Collection $names): array
     {
         $cards = [];
         for ($number = 1; $number <= 7; $number++) {
@@ -130,7 +131,10 @@ final class ESiteFolderWorkspaceService
                         'created_at' => $remark->created_at?->toIso8601String(),
                     ])->values()->all(),
                     'file_count' => $files->get($item->code, collect())->count(),
-                    'latest_file' => ESiteFolderFileRules::summary($files->get($item->code, collect())->first()),
+                    'latest_file' => $this->fileCard($files->get($item->code, collect())->first(), $names),
+                    'previous_files' => $files->get($item->code, collect())->slice(1)->map(
+                        fn (ESiteFolderFile $file): array => $this->fileCard($file, $names) ?? [],
+                    )->values()->all(),
                 ];
             }
 
@@ -150,6 +154,35 @@ final class ESiteFolderWorkspaceService
         }
 
         return $cards;
+    }
+
+    /**
+     * @param  Collection<string, Collection<int, ESiteFolderFile>>  $grouped
+     * @return Collection<string, string>
+     */
+    private function uploaderNames(Collection $grouped): Collection
+    {
+        $ids = $grouped->flatten(1)->pluck('uploaded_by')->filter()->unique()->values();
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        return TenantUser::query()->whereIn('id', $ids->all())->pluck('name', 'id');
+    }
+
+    /**
+     * @param  Collection<string, string>  $names
+     * @return array<string, mixed>|null
+     */
+    private function fileCard(?ESiteFolderFile $file, Collection $names): ?array
+    {
+        if ($file === null) {
+            return null;
+        }
+        $id = $file->uploaded_by !== null ? (string) $file->uploaded_by : null;
+        $name = $id !== null ? $names->get($id) : null;
+
+        return ESiteFolderFileRules::summary($file, is_string($name) && $name !== '' ? $name : null);
     }
 
     private function filingStatus(string $status): string
