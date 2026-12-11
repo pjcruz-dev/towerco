@@ -12,7 +12,6 @@ use App\Modules\ESiteFolder\Services\ESiteFolderSiteService;
 use App\Modules\ESiteFolder\Support\ESiteFolderSiteRules;
 use App\Modules\Identity\Models\ModuleListExport;
 use App\Modules\Identity\Services\ModuleListExportService;
-use App\Modules\Tenancy\Support\CorsAllowedOriginResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -126,10 +125,18 @@ class ESiteFolderSiteExportController extends AbstractApiController
         ]));
     }
 
+    /**
+     * File links have to land on a hostname that belongs to this tenant.
+     * The configured app URL is not always one of those hostnames.
+     */
     private function appOrigin(Request $request): string
     {
-        $fallback = rtrim((string) config('toweros.tenant_app_url'), '/');
-        $origin = $request->headers->get('Origin');
+        $fallback = rtrim(app(TenantAppUrlResolver::class)->urlForCurrentTenant('/'), '/');
+        if ($fallback === '') {
+            $fallback = rtrim((string) config('toweros.tenant_app_url'), '/');
+        }
+
+        $origin = $request->headers->get('Origin') ?: $request->headers->get('Referer');
         if (! is_string($origin) || $origin === '') {
             return $fallback;
         }
@@ -139,13 +146,20 @@ class ESiteFolderSiteExportController extends AbstractApiController
             return $fallback;
         }
 
-        $normalized = $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '');
-        try {
-            $allowed = app(CorsAllowedOriginResolver::class)->resolve();
-        } catch (\Throwable) {
+        $host = strtolower((string) $parts['host']);
+        $tenant = tenant();
+        if (! $tenant instanceof Tenant) {
             return $fallback;
         }
 
-        return in_array($normalized, $allowed, true) ? $normalized : $fallback;
+        $matched = Domain::query()
+            ->where('tenant_id', $tenant->getTenantKey())
+            ->where('domain', $host)
+            ->exists();
+        if (! $matched) {
+            return $fallback;
+        }
+
+        return $parts['scheme'].'://'.$host.(isset($parts['port']) ? ':'.$parts['port'] : '');
     }
 }
