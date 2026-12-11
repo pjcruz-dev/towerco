@@ -183,7 +183,7 @@ export function ESiteFolderSiteImportDialog({
             <>
               <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
                 Step 1: Download the template and fill Site ID, TCO, Search ring, Region, MNO, Territory, City, Site type, and Status.
-                Region is NCR, NLZ, SLZ, VIS, or MIN. MNO is GLOBE, SMART, or DITO. Site type is Greenfield, Rooftop, or Small cell.
+                Region is NCR, NLZ, SLZ, VIS, or MIN. MNO is GLOBE, SMART, or DITO. Site type is Greenfield, Rooftop, Small cell, Macro, GBT, RTT, or SC.
                 Status is RFI, WIP, KIV, or Not Doable. A blank Status is saved as WIP.
                 A blank column stays blank. You can still paste one Site ID per line, for example <span className="font-medium text-foreground">M1053</span>.
               </div>
@@ -256,12 +256,23 @@ export function ESiteFolderSiteImportDialog({
               {leftOut.length > 0 ? (
                 <div className="max-h-48 overflow-y-auto rounded-lg border border-border">
                   <ul className="divide-y divide-border text-sm">
-                    {leftOut.slice(0, 40).map((row) => (
-                      <li key={`${row.anchor_site_id}-${row.reason}`} className="px-3 py-2">
-                        <span className="font-medium text-foreground">{row.anchor_site_id}:</span>{" "}
-                        <span className="text-muted-foreground">{row.reason}</span>
-                      </li>
-                    ))}
+                    {leftOut.slice(0, 40).map((row) => {
+                      const index = parsed.findIndex(
+                        (source) => source.anchor_site_id.toUpperCase() === row.anchor_site_id.toUpperCase(),
+                      );
+                      const rowNumber = index >= 0 ? index + 2 : null;
+                      return (
+                        <li key={`${row.anchor_site_id}-${row.reason}`} className="px-3 py-2">
+                          <span className="font-medium text-destructive">
+                            {rowNumber === null ? row.anchor_site_id : `Row ${rowNumber}`}
+                            :
+                          </span>{" "}
+                          <span className="text-muted-foreground">
+                            {row.anchor_site_id}. {row.reason}
+                          </span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               ) : ready.some((row) => siteDetail(row) !== "") ? (
@@ -320,7 +331,7 @@ export function ESiteFolderSiteImportDialog({
                 Cancel
               </Button>
               <Button type="button" disabled={busy || parsed.length === 0} className="gap-1.5" onClick={() => void onMatch()}>
-                {busy ? "Matching…" : "Match sites"}
+                {busy ? "Validating…" : "Validate import"}
                 <ArrowRight className="size-3.5" />
               </Button>
             </>

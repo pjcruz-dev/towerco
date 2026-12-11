@@ -19,7 +19,7 @@ final class ESiteFolderSiteRules
     public const STATUSES = ['RFI', 'WIP', 'KIV', 'Not Doable'];
 
     /** @var list<string> */
-    public const SITE_TYPES = ['Greenfield', 'Rooftop', 'Small cell'];
+    public const SITE_TYPES = ['Greenfield', 'Rooftop', 'Small cell', 'Macro', 'GBT', 'RTT', 'SC'];
 
     /** @var list<string> */
     public const SORT_FIELDS = [

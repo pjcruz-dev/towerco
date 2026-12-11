@@ -249,7 +249,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
             'city' => $this->limitedText($input['city'] ?? null, 128, 'City must be 128 characters or fewer.'),
             'region' => $this->choice($input['region'] ?? null, ESiteFolderSiteRules::REGIONS, 'Region must be NCR, NLZ, SLZ, VIS, or MIN.'),
             'mno' => $this->choice($input['mno'] ?? null, ESiteFolderSiteRules::MNOS, 'MNO must be GLOBE, SMART, or DITO.'),
-            'site_type' => $this->choice($input['site_type'] ?? null, ESiteFolderSiteRules::SITE_TYPES, 'Site type must be Greenfield, Rooftop, or Small cell.'),
+            'site_type' => $this->choice($input['site_type'] ?? null, ESiteFolderSiteRules::SITE_TYPES, 'Site type must be Greenfield, Rooftop, Small cell, Macro, GBT, RTT, or SC.'),
             'status' => $this->choice($input['status'] ?? null, ESiteFolderSiteRules::STATUSES, 'Status must be RFI, WIP, KIV, or Not Doable.'),
         ];
 

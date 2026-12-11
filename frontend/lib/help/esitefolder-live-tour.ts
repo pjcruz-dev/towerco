@@ -61,7 +61,7 @@ export const esitefolderLiveTour: LiveTourDefinition = {
       entryPath: "/esitefolder/sites",
       target: "esf-import",
       title: "Download the template",
-      body: "Import opens a dialog. Download template, fill the columns, then upload the file. Region is NCR, NLZ, SLZ, VIS, or MIN. MNO is GLOBE, SMART, or DITO. Site type is Greenfield, Rooftop, or Small cell. Status is RFI, WIP, KIV, or Not Doable.",
+      body: "Import opens a dialog. Download template, fill the columns, then upload the file. Region is NCR, NLZ, SLZ, VIS, or MIN. MNO is GLOBE, SMART, or DITO. Site type is Greenfield, Rooftop, Small cell, Macro, GBT, RTT, or SC. Status is RFI, WIP, KIV, or Not Doable.",
       missingHint: "Import is available when you can manage sites.",
       skipIfMissing: true,
     },
