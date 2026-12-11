@@ -11,6 +11,7 @@ export const ESITEFOLDER_VIEWING_AS_KEY = "toweros.esitefolder.viewing-as";
 export const ESITEFOLDER_NAV_TARGETS = [
   { href: "/esitefolder", label: "Overview" },
   { href: "/esitefolder/sites", label: "Sites" },
+  { href: "/esitefolder/register", label: "Documents" },
 ] as const;
 
 export const ESITEFOLDER_LIST_FIELDS = [
@@ -112,6 +113,12 @@ const NAV_RULES: NavRule[] = [
   {
     match: (path) => path === "/esitefolder/sites" || path.startsWith("/esitefolder/sites/"),
     permissions: ["esitefolder:sites:view"],
+    mode: "all",
+    action: "view",
+  },
+  {
+    match: (path) => path === "/esitefolder/register" || path.startsWith("/esitefolder/register/"),
+    permissions: ["esitefolder:sites:manage"],
     mode: "all",
     action: "view",
   },

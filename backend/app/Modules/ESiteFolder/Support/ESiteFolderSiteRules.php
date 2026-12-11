@@ -117,6 +117,7 @@ final class ESiteFolderSiteRules
             'sites.*.territory' => $column,
             'sites.*.city' => $column,
             'sites.*.site_type' => $column,
+            'sites.*.status' => $column,
         ];
     }
 

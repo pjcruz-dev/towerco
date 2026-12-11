@@ -37,7 +37,7 @@ export function ESiteFolderRegisterPageClient() {
   const items = query.data ?? [];
 
   return (
-    <PermissionGate requiredPermissions={[permissions.esitefolderRegisterView]}>
+    <PermissionGate requiredPermissions={[permissions.esitefolderSitesManage]}>
       <LiveProductTourHost />
       <div className="space-y-6" data-help="esf-register">
         <header className="flex flex-wrap items-end justify-between gap-3">

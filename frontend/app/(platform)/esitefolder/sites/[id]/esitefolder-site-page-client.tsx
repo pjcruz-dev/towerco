@@ -386,6 +386,9 @@ function MilestoneCard({
     return status === "pending_upload" || status === "rejected";
   }).length;
   const summary = `${milestone.gates.join(", ")} · ${filed} filed · ${waiting} waiting`;
+  const uploadSpot = canUploadFiles
+    ? milestone.documents.find((document) => canUpload(document))?.code ?? null
+    : null;
 
   return (
     <section className="rounded-xl border border-border bg-card shadow-sm">
@@ -522,6 +525,7 @@ function MilestoneCard({
                               type="button"
                               size="sm"
                               variant="outline"
+                              data-help={document.code === uploadSpot ? "esf-upload" : undefined}
                               onClick={() => {
                                 setActionMessage(null);
                                 setUploadFile(null);

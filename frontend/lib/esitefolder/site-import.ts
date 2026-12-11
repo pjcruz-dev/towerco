@@ -39,6 +39,11 @@ export const SITE_IMPORT_COLUMNS = [
     header: "Site type",
     headers: ["site type", "site_type", "sitetype"],
   },
+  {
+    key: "status",
+    header: "Status",
+    headers: ["status", "site status"],
+  },
 ] as const;
 
 export type SiteImportField = (typeof SITE_IMPORT_COLUMNS)[number]["key"];
@@ -52,6 +57,7 @@ export type SiteImportRow = {
   territory: string | null;
   city: string | null;
   site_type: string | null;
+  status: string | null;
 };
 
 const EMPTY_ROW: Omit<SiteImportRow, "anchor_site_id"> = {
@@ -62,6 +68,7 @@ const EMPTY_ROW: Omit<SiteImportRow, "anchor_site_id"> = {
   territory: null,
   city: null,
   site_type: null,
+  status: null,
 };
 
 export const SITE_IMPORT_TEMPLATE_CSV = `\uFEFF${SITE_IMPORT_COLUMNS.map((column) => column.header).join(",")}\r\n`;

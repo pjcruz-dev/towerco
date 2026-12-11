@@ -222,7 +222,7 @@ export function ESiteFolderSitesPageClient() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">Site directory</h1>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Anchor site IDs for this workspace. Import can include TCO, MNO, region, and the other directory columns. Open a site to file its documents.
+              Anchor site IDs for this workspace. Import can include TCO, MNO, region, status, and the other directory columns. Open a site to file its documents.
             </p>
           </div>
           {canAdd || canUploadFiles || canImport ? (

@@ -6,8 +6,8 @@ describe("parseSiteImport", () => {
   it("reads the template columns, not only Site ID", () => {
     const text = [
       SITE_IMPORT_TEMPLATE_CSV.trim(),
-      'M1053,TCO-19,Ring A,NCR,GLOBE,Quezon,Quezon City,Rooftop',
-      "M1054,,,,,,,",
+      'M1053,TCO-19,Ring A,NCR,GLOBE,Quezon,Quezon City,Rooftop,WIP',
+      "M1054,,,,,,,,",
     ].join("\n");
 
     expect(parseSiteImport(text)).toEqual([
@@ -20,6 +20,7 @@ describe("parseSiteImport", () => {
         territory: "Quezon",
         city: "Quezon City",
         site_type: "Rooftop",
+        status: "WIP",
       },
       {
         anchor_site_id: "M1054",
@@ -30,6 +31,7 @@ describe("parseSiteImport", () => {
         territory: null,
         city: null,
         site_type: null,
+        status: null,
       },
     ]);
   });
@@ -45,6 +47,7 @@ describe("parseSiteImport", () => {
         territory: null,
         city: null,
         site_type: null,
+        status: null,
       },
       {
         anchor_site_id: "M1054",
@@ -55,6 +58,7 @@ describe("parseSiteImport", () => {
         territory: null,
         city: null,
         site_type: null,
+        status: null,
       },
     ]);
   });

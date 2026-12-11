@@ -74,6 +74,9 @@ describe("esitefolder role access", () => {
     expect(esitefolderRoleCan(manager, "edit")).toBe(true);
     expect(esitefolderPreviewAllowsPath(viewer, undefined, "/esitefolder")).toBe(true);
     expect(esitefolderPreviewAllowsPath(viewer, undefined, "/esitefolder/sites")).toBe(true);
+    expect(esitefolderPreviewAllowsPath(viewer, undefined, "/esitefolder/register")).toBe(false);
+    expect(esitefolderPreviewAllowsPath(manager, undefined, "/esitefolder/register")).toBe(true);
+    expect(esitefolderNavTargetForPath("/esitefolder/register")?.label).toBe("Documents");
     expect(esitefolderPreviewAllowsPath(["dashboard:view"], undefined, "/esitefolder")).toBe(false);
   });
 

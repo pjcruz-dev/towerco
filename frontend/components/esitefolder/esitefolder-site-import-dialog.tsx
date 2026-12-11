@@ -31,7 +31,7 @@ const PLAN_CHUNK = 500;
 type Step = "upload" | "preview" | "done";
 
 function siteDetail(row: ESiteFolderSiteImportRow): string {
-  return [row.tco_site_id, row.search_ring, row.region, row.mno, row.territory, row.city, row.site_type]
+  return [row.tco_site_id, row.search_ring, row.region, row.mno, row.territory, row.city, row.site_type, row.status]
     .filter((part): part is string => typeof part === "string" && part.trim() !== "")
     .join(" · ");
 }
@@ -120,6 +120,7 @@ export function ESiteFolderSiteImportDialog({
       territory: row.territory ?? null,
       city: row.city ?? null,
       site_type: row.site_type ?? null,
+      status: row.status ?? null,
     }));
     if (pending.length === 0) return;
     setBusy(true);
@@ -181,8 +182,9 @@ export function ESiteFolderSiteImportDialog({
           {step === "upload" ? (
             <>
               <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
-                Step 1: Download the template and fill Site ID, TCO, Search ring, Region, MNO, Territory, City, and Site type.
+                Step 1: Download the template and fill Site ID, TCO, Search ring, Region, MNO, Territory, City, Site type, and Status.
                 Region is NCR, NLZ, SLZ, VIS, or MIN. MNO is GLOBE, SMART, or DITO. Site type is Greenfield, Rooftop, or Small cell.
+                Status is RFI, WIP, KIV, or Not Doable. A blank Status is saved as WIP.
                 A blank column stays blank. You can still paste one Site ID per line, for example <span className="font-medium text-foreground">M1053</span>.
               </div>
               <div className="space-y-1.5">

@@ -236,6 +236,31 @@ function findDocExtractBatchPath(): string | null {
   return null;
 }
 
+function findESiteFolderSitePath(): string | null {
+  const anchors = document.querySelectorAll<HTMLAnchorElement>('a[href*="/esitefolder/sites/"]');
+  for (const anchor of anchors) {
+    try {
+      const url = new URL(anchor.getAttribute("href") ?? "", window.location.origin);
+      if (
+        !pathMatchesTourStep(url.pathname, {
+          id: "_",
+          path: "/esitefolder/sites/",
+          pathMatch: "prefix",
+          target: "_",
+          title: "",
+          body: "",
+        })
+      ) {
+        continue;
+      }
+      return url.pathname;
+    } catch {
+      // ignore bad hrefs
+    }
+  }
+  return null;
+}
+
 function resolveStepHref(
   step: LiveTourStep,
   tourId: string,
@@ -287,6 +312,13 @@ function resolveStepHref(
 
   if (step.pathMatch === "prefix" && step.path.startsWith("/doc-extract/batches/")) {
     const detail = findDocExtractBatchPath();
+    if (detail) {
+      return `${detail}?${params.toString()}`;
+    }
+  }
+
+  if (step.pathMatch === "prefix" && step.path.startsWith("/esitefolder/sites/")) {
+    const detail = findESiteFolderSitePath();
     if (detail) {
       return `${detail}?${params.toString()}`;
     }
@@ -879,6 +911,17 @@ export function LiveProductTour() {
           // Land on Batches so Open links exist for the next auto-nav pass.
           if (pathname !== "/doc-extract/batches") {
             router.replace(resolveStepHref(step, tour.id, stepIndex, "/doc-extract/batches", searchParams));
+            return;
+          }
+        }
+        if (step.pathMatch === "prefix" && step.path.startsWith("/esitefolder/sites/")) {
+          const detail = findESiteFolderSitePath();
+          if (detail) {
+            router.replace(resolveStepHref(step, tour.id, stepIndex, pathname, searchParams));
+            return;
+          }
+          if (pathname !== "/esitefolder/sites") {
+            router.replace(resolveStepHref(step, tour.id, stepIndex, "/esitefolder/sites", searchParams));
             return;
           }
         }

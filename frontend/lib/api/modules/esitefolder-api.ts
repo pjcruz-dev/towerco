@@ -90,6 +90,7 @@ export type ESiteFolderSiteImportInput = {
   territory?: string | null;
   city?: string | null;
   site_type?: string | null;
+  status?: string | null;
 };
 
 export type ESiteFolderSiteImportRow = ESiteFolderSiteImportInput & {

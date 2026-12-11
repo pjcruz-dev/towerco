@@ -25,7 +25,7 @@ export function ESiteFolderTourGuidePageClient() {
             <p className="text-xs font-medium text-muted-foreground">eSiteFolder</p>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">Tour guide</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              How to bring sites in, file the seven milestones, and add a document code yourself.
+              How to bring sites in, upload an attachment on a site ID for each milestone, and add a document code yourself.
             </p>
           </div>
           <Link

@@ -131,6 +131,12 @@ export function buildESiteFolderSiteColumns(): ColumnDef<ESiteFolderSite, unknow
             href={`/esitefolder/sites/${row.original.id}`}
             className={buttonVariants({ variant: "outline", size: "sm" })}
             aria-label={`Open ${row.original.anchor_site_id}`}
+            {...(row.index === 0
+              ? {
+                  "data-help": "esf-open-site",
+                  "data-tour-nav": `/esitefolder/sites/${row.original.id}`,
+                }
+              : {})}
           >
             Open
           </Link>

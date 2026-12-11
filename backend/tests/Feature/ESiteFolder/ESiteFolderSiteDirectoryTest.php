@@ -140,6 +140,7 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
             'territory' => 'Quezon',
             'city' => 'Quezon City',
             'site_type' => 'rooftop',
+            'status' => 'rfi',
         ];
 
         $plan = $this->actingAsTenantAdmin()
@@ -151,6 +152,10 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
                         'anchor_site_id' => 'COL-2',
                         'mno' => 'PLDT',
                     ],
+                    [
+                        'anchor_site_id' => 'COL-3',
+                        'status' => 'DONE',
+                    ],
                 ],
             ]);
 
@@ -161,14 +166,22 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
             ->assertJsonPath('data.0.region', 'NCR')
             ->assertJsonPath('data.0.mno', 'GLOBE')
             ->assertJsonPath('data.0.site_type', 'Rooftop')
+            ->assertJsonPath('data.0.status', 'RFI')
             ->assertJsonPath('data.1.anchor_site_id', 'COL-2')
             ->assertJsonPath('data.1.ready', false)
-            ->assertJsonPath('data.1.reason', 'MNO must be GLOBE, SMART, or DITO.');
+            ->assertJsonPath('data.1.reason', 'MNO must be GLOBE, SMART, or DITO.')
+            ->assertJsonPath('data.2.anchor_site_id', 'COL-3')
+            ->assertJsonPath('data.2.ready', false)
+            ->assertJsonPath('data.2.reason', 'Status must be RFI, WIP, KIV, or Not Doable.');
 
         $this->actingAsTenantAdmin()
             ->withHeaders($this->tenantApiHeaders())
             ->postJson('/api/v1/esitefolder/sites/import', [
-                'sites' => [$row, ['anchor_site_id' => 'COL-2', 'mno' => 'PLDT']],
+                'sites' => [
+                    $row,
+                    ['anchor_site_id' => 'COL-2', 'mno' => 'PLDT'],
+                    ['anchor_site_id' => 'COL-3', 'status' => 'DONE'],
+                ],
             ])
             ->assertOk()
             ->assertJsonPath('data.created', 1)
@@ -184,6 +197,7 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
         $this->assertSame('Quezon', $added->territory);
         $this->assertSame('Quezon City', $added->city);
         $this->assertSame('Rooftop', $added->site_type);
+        $this->assertSame('RFI', $added->status);
         $this->assertNull(ESiteFolderSite::query()->where('anchor_site_id', 'COL-2')->first());
         tenancy()->end();
     }

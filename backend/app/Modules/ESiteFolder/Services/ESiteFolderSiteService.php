@@ -131,6 +131,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
      *     territory: ?string,
      *     city: ?string,
      *     site_type: ?string,
+     *     status: ?string,
      *     ready: bool,
      *     reason: ?string
      * }>
@@ -208,6 +209,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
                     'territory' => $row['territory'],
                     'city' => $row['city'],
                     'site_type' => $row['site_type'],
+                    'status' => $row['status'] ?? 'WIP',
                 ], $actor);
                 $created++;
             } catch (ValidationException $exception) {
@@ -233,6 +235,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
      *     territory: ?string,
      *     city: ?string,
      *     site_type: ?string,
+     *     status: ?string,
      *     ready: bool,
      *     reason: ?string
      * }
@@ -247,6 +250,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
             'region' => $this->choice($input['region'] ?? null, ESiteFolderSiteRules::REGIONS, 'Region must be NCR, NLZ, SLZ, VIS, or MIN.'),
             'mno' => $this->choice($input['mno'] ?? null, ESiteFolderSiteRules::MNOS, 'MNO must be GLOBE, SMART, or DITO.'),
             'site_type' => $this->choice($input['site_type'] ?? null, ESiteFolderSiteRules::SITE_TYPES, 'Site type must be Greenfield, Rooftop, or Small cell.'),
+            'status' => $this->choice($input['status'] ?? null, ESiteFolderSiteRules::STATUSES, 'Status must be RFI, WIP, KIV, or Not Doable.'),
         ];
 
         $reason = null;
@@ -267,6 +271,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
             'territory' => $values['territory'],
             'city' => $values['city'],
             'site_type' => $values['site_type'],
+            'status' => $values['status'],
             'ready' => false,
             'reason' => $reason,
         ];
