@@ -53,6 +53,7 @@ export function ESiteFolderSiteImportDialog({
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState(0);
+  const [updated, setUpdated] = useState(0);
   const [skipped, setSkipped] = useState<{ anchor_site_id: string; reason: string }[]>([]);
   const [wasOpen, setWasOpen] = useState(false);
   if (open !== wasOpen) {
@@ -65,12 +66,15 @@ export function ESiteFolderSiteImportDialog({
       setProgress(null);
       setError(null);
       setCreated(0);
+      setUpdated(0);
       setSkipped([]);
     }
   }
 
   const parsed = parseSiteImport(text);
   const ready = rows.filter((row) => row.ready);
+  const adding = ready.filter((row) => row.action !== "update");
+  const updating = ready.filter((row) => row.action === "update");
   const leftOut = rows.filter((row) => !row.ready);
 
   async function onMatch() {
@@ -125,33 +129,37 @@ export function ESiteFolderSiteImportDialog({
     if (pending.length === 0) return;
     setBusy(true);
     setError(null);
-    let saved = 0;
+    let added = 0;
+    let changed = 0;
     const skippedRows: { anchor_site_id: string; reason: string }[] = [];
     try {
       for (let index = 0; index < pending.length; index += IMPORT_CHUNK) {
         const chunk = pending.slice(index, index + IMPORT_CHUNK);
         setProgress({ done: index, total: pending.length });
         const result = await importESiteFolderSites({ sites: chunk });
-        saved += result.created;
+        added += result.created;
+        changed += result.updated;
         skippedRows.push(...result.skipped);
       }
-      setCreated(saved);
+      setCreated(added);
+      setUpdated(changed);
       setSkipped(skippedRows);
       setStep("done");
-      if (saved > 0) {
+      if (added + changed > 0) {
         await queryClient.invalidateQueries({ queryKey: ["esitefolder"] });
         onImported();
       }
     } catch {
-      if (saved > 0) {
-        setCreated(saved);
+      if (added + changed > 0) {
+        setCreated(added);
+        setUpdated(changed);
         setSkipped(skippedRows);
         setStep("done");
-        setError("The import stopped early. Site IDs already added stay in the directory. Import again to add the rest.");
+        setError("The import stopped early. Site IDs already saved stay in the directory. Import again to finish the rest.");
         await queryClient.invalidateQueries({ queryKey: ["esitefolder"] });
         onImported();
       } else {
-        setError("The import did not finish. No new Site IDs were confirmed. Try Import ready Site IDs again.");
+        setError("The import did not finish. Nothing was confirmed. Try again.");
       }
     } finally {
       setBusy(false);
@@ -173,8 +181,8 @@ export function ESiteFolderSiteImportDialog({
             {step === "upload"
               ? "Bring the directory in before any documents. Site ID is required. TCO, MNO, and the other columns are saved when the cell has a value."
               : step === "preview"
-                ? "Nothing has been written yet. Site IDs already in the directory are left out."
-                : "Summary of the sites that were added."}
+                ? "Nothing has been written yet. Site ID is the key. A Site ID already in the directory is updated. A new Site ID is added. A blank cell on an existing site keeps the current value."
+                : "Summary of the sites that were added or updated."}
           </DialogDescription>
         </DialogHeader>
 
@@ -245,12 +253,11 @@ export function ESiteFolderSiteImportDialog({
           {step === "preview" ? (
             <div className="space-y-3">
               <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm text-foreground">
-                {leftOut.length > 0
-                  ? `${leftOut.length} Site ID${leftOut.length === 1 ? "" : "s"} will be left out. The rest can be added.`
-                  : "Every Site ID can be added."}
+                {previewSummary(adding.length, updating.length, leftOut.length)}
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                <Stat label="Ready to add" value={ready.length} />
+              <div className="grid grid-cols-3 gap-2">
+                <Stat label="Ready to add" value={adding.length} />
+                <Stat label="Ready to update" value={updating.length} />
                 <Stat label="Left out" value={leftOut.length} />
               </div>
               {leftOut.length > 0 ? (
@@ -296,8 +303,9 @@ export function ESiteFolderSiteImportDialog({
 
           {step === "done" ? (
             <div className="space-y-3">
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-3 gap-2">
                 <Stat label="Added" value={created} />
+                <Stat label="Updated" value={updated} />
                 <Stat label="Left out" value={skipped.length} />
               </div>
               {skipped.length > 0 ? (
@@ -318,7 +326,7 @@ export function ESiteFolderSiteImportDialog({
           {progress ? (
             <ESiteFolderUploadMeter
               percent={(progress.done / progress.total) * 100}
-              label={`${step === "upload" ? "Matching" : "Adding"} ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`}
+              label={`${step === "upload" ? "Matching" : "Saving"} ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`}
             />
           ) : null}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
@@ -343,7 +351,7 @@ export function ESiteFolderSiteImportDialog({
               </Button>
               <Button type="button" disabled={busy || ready.length === 0} className="gap-1.5" onClick={() => void onImport()}>
                 <Check className="size-3.5" />
-                {busy ? "Importing…" : leftOut.length > 0 ? "Import ready sites" : "Start import"}
+                {busy ? "Importing…" : importButtonLabel(adding.length, updating.length, leftOut.length)}
               </Button>
             </>
           ) : null}
@@ -356,6 +364,27 @@ export function ESiteFolderSiteImportDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function previewSummary(adding: number, updating: number, leftOut: number): string {
+  const parts: string[] = [];
+  if (updating > 0) {
+    parts.push(`${updating} Site ID${updating === 1 ? "" : "s"} will be updated`);
+  }
+  if (adding > 0) {
+    parts.push(`${adding} Site ID${adding === 1 ? "" : "s"} will be added`);
+  }
+  if (leftOut > 0) {
+    parts.push(`${leftOut} Site ID${leftOut === 1 ? "" : "s"} will be left out`);
+  }
+  if (parts.length === 0) return "No Site IDs to import.";
+  return `${parts.join(". ")}.`;
+}
+
+function importButtonLabel(adding: number, updating: number, leftOut: number): string {
+  if (updating > 0 && adding === 0) return "Update sites";
+  if (leftOut === 0 && updating === 0) return "Start import";
+  return "Import ready sites";
 }
 
 function Stat({ label, value }: { label: string; value: number }) {

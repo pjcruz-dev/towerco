@@ -133,6 +133,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
      *     site_type: ?string,
      *     status: ?string,
      *     ready: bool,
+     *     action: ?string,
      *     reason: ?string
      * }>
      */
@@ -158,12 +159,6 @@ final class ESiteFolderSiteService extends AbstractDomainService
                 continue;
             }
             $key = strtoupper($anchor);
-            if (isset($existing[$key])) {
-                $row['reason'] = 'This Site ID is already in the directory.';
-                $rows[] = $row;
-
-                continue;
-            }
             if (isset($seen[$key])) {
                 $row['reason'] = 'This Site ID is repeated in the list.';
                 $rows[] = $row;
@@ -173,6 +168,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
             $seen[$key] = true;
             if ($row['reason'] === null) {
                 $row['ready'] = true;
+                $row['action'] = isset($existing[$key]) ? 'update' : 'create';
             }
             $rows[] = $row;
         }
@@ -181,14 +177,16 @@ final class ESiteFolderSiteService extends AbstractDomainService
     }
 
     /**
-     * Add the rows the preview marked ready, including the directory columns.
+     * Add new Site IDs and update directory columns when the Site ID already exists.
+     * Uploaded documents stay on the site. A blank cell does not clear an existing value.
      *
      * @param  list<array<string, mixed>>  $incoming
-     * @return array{created: int, skipped: list<array{anchor_site_id: string, reason: string}>}
+     * @return array{created: int, updated: int, skipped: list<array{anchor_site_id: string, reason: string}>}
      */
     public function importList(array $incoming, ?Authenticatable $actor): array
     {
         $created = 0;
+        $updated = 0;
         $skipped = [];
         foreach ($this->importPlan($incoming) as $row) {
             if (! $row['ready']) {
@@ -196,6 +194,11 @@ final class ESiteFolderSiteService extends AbstractDomainService
                     'anchor_site_id' => $row['anchor_site_id'],
                     'reason' => (string) $row['reason'],
                 ];
+
+                continue;
+            }
+            if (($row['action'] ?? null) === 'update' && $this->applyImportUpdate($row, $actor)) {
+                $updated++;
 
                 continue;
             }
@@ -221,7 +224,57 @@ final class ESiteFolderSiteService extends AbstractDomainService
             }
         }
 
-        return ['created' => $created, 'skipped' => $skipped];
+        return ['created' => $created, 'updated' => $updated, 'skipped' => $skipped];
+    }
+
+    /**
+     * Write the filled directory columns onto the site with this Site ID.
+     * The Site ID itself, milestone, and filed documents are left as they are.
+     *
+     * @param  array<string, mixed>  $row
+     */
+    private function applyImportUpdate(array $row, ?Authenticatable $actor): bool
+    {
+        $anchor = strtoupper((string) $row['anchor_site_id']);
+        $site = ESiteFolderSite::query()
+            ->whereRaw('UPPER(anchor_site_id) = ?', [$anchor])
+            ->first();
+        if ($site === null) {
+            return false;
+        }
+
+        $changes = [];
+        foreach (['tco_site_id', 'search_ring', 'region', 'mno', 'territory', 'city', 'site_type', 'status'] as $column) {
+            $value = $row[$column] ?? null;
+            if (! is_string($value) || $value === '') {
+                continue;
+            }
+            if ((string) $site->getAttribute($column) === $value) {
+                continue;
+            }
+            $changes[$column] = ['from' => $site->getAttribute($column), 'to' => $value];
+            $site->setAttribute($column, $value);
+        }
+
+        if ($changes === []) {
+            return true;
+        }
+
+        $site->save();
+        $this->audit->record(
+            module: 'esitefolder',
+            action: 'site.updated',
+            summary: 'Updated site '.$site->anchor_site_id.' from the directory import.',
+            entityType: 'esf_site',
+            entityId: (string) $site->id,
+            entityLabel: $site->anchor_site_id,
+            actor: $actor,
+            changes: $changes,
+            category: WorkspaceAuditTaxonomy::CATEGORY_DATA_CHANGE,
+            severity: WorkspaceAuditTaxonomy::SEVERITY_LOW,
+        );
+
+        return true;
     }
 
     /**
@@ -237,6 +290,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
      *     site_type: ?string,
      *     status: ?string,
      *     ready: bool,
+     *     action: ?string,
      *     reason: ?string
      * }
      */
@@ -273,6 +327,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
             'site_type' => $values['site_type'],
             'status' => $values['status'],
             'ready' => false,
+            'action' => null,
             'reason' => $reason,
         ];
     }

@@ -95,6 +95,8 @@ export type ESiteFolderSiteImportInput = {
 
 export type ESiteFolderSiteImportRow = ESiteFolderSiteImportInput & {
   ready: boolean;
+  /** create for a new Site ID, update when that Site ID is already in the directory. */
+  action: "create" | "update" | null;
   reason: string | null;
 };
 
@@ -112,12 +114,16 @@ export async function planESiteFolderSiteImport(
 
 export async function importESiteFolderSites(input: {
   sites: ESiteFolderSiteImportInput[];
-}): Promise<{ created: number; skipped: { anchor_site_id: string; reason: string }[] }> {
+}): Promise<{ created: number; updated: number; skipped: { anchor_site_id: string; reason: string }[] }> {
   const response = await apiClient.post<{
-    data: { created: number; skipped: { anchor_site_id: string; reason: string }[] };
+    data: { created: number; updated?: number; skipped: { anchor_site_id: string; reason: string }[] };
   }>("/esitefolder/sites/import", input, { timeout: 120_000 });
 
-  return response.data.data;
+  return {
+    created: response.data.data.created,
+    updated: response.data.data.updated ?? 0,
+    skipped: response.data.data.skipped,
+  };
 }
 
 export async function createESiteFolderSite(input: {

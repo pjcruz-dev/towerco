@@ -100,10 +100,12 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
 
         $plan->assertOk()
             ->assertJsonPath('data.0.anchor_site_id', 'EXIST-1')
-            ->assertJsonPath('data.0.ready', false)
-            ->assertJsonPath('data.0.reason', 'This Site ID is already in the directory.')
+            ->assertJsonPath('data.0.ready', true)
+            ->assertJsonPath('data.0.action', 'update')
+            ->assertJsonPath('data.0.reason', null)
             ->assertJsonPath('data.1.anchor_site_id', 'NEW-1')
             ->assertJsonPath('data.1.ready', true)
+            ->assertJsonPath('data.1.action', 'create')
             ->assertJsonPath('data.2.reason', 'This Site ID is repeated in the list.')
             ->assertJsonPath('data.3.reason', 'Use letters, numbers, dots, hyphens, or underscores.')
             ->assertJsonPath('data.4.anchor_site_id', 'NEW-2')
@@ -117,7 +119,8 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
 
         $imported->assertOk()
             ->assertJsonPath('data.created', 2)
-            ->assertJsonPath('data.skipped.0.anchor_site_id', 'EXIST-1');
+            ->assertJsonPath('data.updated', 1)
+            ->assertJsonPath('data.skipped', []);
 
         tenancy()->initialize($this->testTenant);
         $added = ESiteFolderSite::query()->where('anchor_site_id', 'NEW-1')->first();
@@ -199,6 +202,72 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
         $this->assertSame('Rooftop', $added->site_type);
         $this->assertSame('RFI', $added->status);
         $this->assertNull(ESiteFolderSite::query()->where('anchor_site_id', 'COL-2')->first());
+        tenancy()->end();
+    }
+
+    public function test_import_updates_an_existing_site_by_site_id_and_keeps_its_documents(): void
+    {
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites', [
+                'anchor_site_id' => 'Exist-1',
+                'tco_site_id' => 'OLD-TCO',
+                'region' => 'NCR',
+                'mno' => 'GLOBE',
+                'status' => 'WIP',
+            ])
+            ->assertCreated();
+
+        tenancy()->initialize($this->testTenant);
+        $site = ESiteFolderSite::query()->where('anchor_site_id', 'Exist-1')->firstOrFail();
+        $requirementCount = ESiteFolderSiteRequirement::query()->where('esf_site_id', $site->id)->count();
+        $siteId = (string) $site->id;
+        tenancy()->end();
+
+        $plan = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites/import/plan', [
+                'sites' => [[
+                    'anchor_site_id' => 'EXIST-1',
+                    'tco_site_id' => 'NEW-TCO',
+                    'city' => 'Manila',
+                    'status' => 'RFI',
+                    'mno' => 'NOT-AN-MNO',
+                ]],
+            ]);
+
+        $plan->assertOk()
+            ->assertJsonPath('data.0.ready', false)
+            ->assertJsonPath('data.0.reason', 'MNO must be GLOBE, SMART, or DITO.');
+
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites/import', [
+                'sites' => [[
+                    'anchor_site_id' => 'EXIST-1',
+                    'tco_site_id' => 'NEW-TCO',
+                    'city' => 'Manila',
+                    'status' => 'RFI',
+                ]],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.created', 0)
+            ->assertJsonPath('data.updated', 1)
+            ->assertJsonPath('data.skipped', []);
+
+        tenancy()->initialize($this->testTenant);
+        $fresh = ESiteFolderSite::query()->findOrFail($siteId);
+        $this->assertSame('Exist-1', $fresh->anchor_site_id);
+        $this->assertSame('NEW-TCO', $fresh->tco_site_id);
+        $this->assertSame('Manila', $fresh->city);
+        $this->assertSame('RFI', $fresh->status);
+        $this->assertSame('NCR', $fresh->region);
+        $this->assertSame('GLOBE', $fresh->mno);
+        $this->assertSame(1, ESiteFolderSite::query()->whereRaw('UPPER(anchor_site_id) = ?', ['EXIST-1'])->count());
+        $this->assertSame(
+            $requirementCount,
+            ESiteFolderSiteRequirement::query()->where('esf_site_id', $siteId)->count(),
+        );
         tenancy()->end();
     }
 

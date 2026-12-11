@@ -52,7 +52,7 @@ export const esitefolderLiveTour: LiveTourDefinition = {
       entryPath: "/esitefolder/sites",
       target: "esf-sites",
       title: "Bring sites in",
-      body: "Add one site, or Import a spreadsheet. The template columns are Site ID, TCO, Search ring, Region, MNO, Territory, City, Site type, and Status. Site ID is required. A blank cell stays blank. A blank Status is saved as WIP. You can still paste one Site ID per line.",
+      body: "Add one site, or Import a spreadsheet. The template columns are Site ID, TCO, Search ring, Region, MNO, Territory, City, Site type, and Status. Site ID is the key. A Site ID already in the directory is updated, and its documents stay. A blank cell on an existing site keeps the current value. A blank Status on a new site is saved as WIP. You can still paste one Site ID per line.",
       missingHint: "Open Sites to see the directory and Import.",
     },
     {
