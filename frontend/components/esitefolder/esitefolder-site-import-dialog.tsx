@@ -23,72 +23,17 @@ import {
   planESiteFolderSiteImport,
   type ESiteFolderSiteImportRow,
 } from "@/lib/api/modules/esitefolder-api";
-
-const SITE_ID_HEADERS = new Set([
-  "site id",
-  "site_id",
-  "siteid",
-  "anchor site id",
-  "anchor_site_id",
-]);
+import { downloadSiteImportTemplate, parseSiteImport, type SiteImportRow } from "@/lib/esitefolder/site-import";
 
 const IMPORT_CHUNK = 20;
 const PLAN_CHUNK = 500;
 
 type Step = "upload" | "preview" | "done";
 
-function splitCsvLine(line: string): string[] {
-  const cells: string[] = [];
-  let current = "";
-  let quoted = false;
-  for (let index = 0; index < line.length; index += 1) {
-    const char = line[index] ?? "";
-    if (char === '"') {
-      if (quoted && line[index + 1] === '"') {
-        current += '"';
-        index += 1;
-      } else {
-        quoted = !quoted;
-      }
-      continue;
-    }
-    if (char === "," && !quoted) {
-      cells.push(current.trim());
-      current = "";
-      continue;
-    }
-    current += char;
-  }
-  cells.push(current.trim());
-  return cells;
-}
-
-const SITE_IMPORT_TEMPLATE_CSV = "\uFEFFSite ID\r\n";
-
-export function downloadSiteImportTemplate() {
-  const blob = new Blob([SITE_IMPORT_TEMPLATE_CSV], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "esitefolder-site-ids-template.csv";
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-export function parseSiteIdList(text: string): string[] {
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
-  if (lines.length === 0) return [];
-  const rows = lines.map(splitCsvLine);
-  const header = (rows[0] ?? []).map((cell) => cell.toLowerCase());
-  const headerIndex = header.findIndex((cell) => SITE_ID_HEADERS.has(cell));
-  const start = headerIndex >= 0 ? 1 : 0;
-  const column = headerIndex >= 0 ? headerIndex : 0;
-  const ids: string[] = [];
-  for (let index = start; index < rows.length; index += 1) {
-    const cell = (rows[index]?.[column] ?? "").trim();
-    if (cell !== "") ids.push(cell);
-  }
-  return ids;
+function siteDetail(row: ESiteFolderSiteImportRow): string {
+  return [row.tco_site_id, row.search_ring, row.region, row.mno, row.territory, row.city, row.site_type]
+    .filter((part): part is string => typeof part === "string" && part.trim() !== "")
+    .join(" · ");
 }
 
 export function ESiteFolderSiteImportDialog({
@@ -124,12 +69,12 @@ export function ESiteFolderSiteImportDialog({
     }
   }
 
-  const ids = parseSiteIdList(text);
+  const parsed = parseSiteImport(text);
   const ready = rows.filter((row) => row.ready);
   const leftOut = rows.filter((row) => !row.ready);
 
   async function onMatch() {
-    if (ids.length === 0) {
+    if (parsed.length === 0) {
       setError("Add at least one Site ID.");
       return;
     }
@@ -138,9 +83,9 @@ export function ESiteFolderSiteImportDialog({
     const matched: ESiteFolderSiteImportRow[] = [];
     const seen = new Set<string>();
     try {
-      for (let index = 0; index < ids.length; index += PLAN_CHUNK) {
-        setProgress({ done: index, total: ids.length });
-        const planned = await planESiteFolderSiteImport(ids.slice(index, index + PLAN_CHUNK));
+      for (let index = 0; index < parsed.length; index += PLAN_CHUNK) {
+        setProgress({ done: index, total: parsed.length });
+        const planned = await planESiteFolderSiteImport(parsed.slice(index, index + PLAN_CHUNK));
         for (const row of planned) {
           const key = row.anchor_site_id.toUpperCase();
           if (row.ready && seen.has(key)) {
@@ -166,7 +111,16 @@ export function ESiteFolderSiteImportDialog({
   }
 
   async function onImport() {
-    const pending = ready.map((row) => row.anchor_site_id);
+    const pending: SiteImportRow[] = ready.map((row) => ({
+      anchor_site_id: row.anchor_site_id,
+      tco_site_id: row.tco_site_id ?? null,
+      search_ring: row.search_ring ?? null,
+      region: row.region ?? null,
+      mno: row.mno ?? null,
+      territory: row.territory ?? null,
+      city: row.city ?? null,
+      site_type: row.site_type ?? null,
+    }));
     if (pending.length === 0) return;
     setBusy(true);
     setError(null);
@@ -176,7 +130,7 @@ export function ESiteFolderSiteImportDialog({
       for (let index = 0; index < pending.length; index += IMPORT_CHUNK) {
         const chunk = pending.slice(index, index + IMPORT_CHUNK);
         setProgress({ done: index, total: pending.length });
-        const result = await importESiteFolderSites({ anchor_site_ids: chunk });
+        const result = await importESiteFolderSites({ sites: chunk });
         saved += result.created;
         skippedRows.push(...result.skipped);
       }
@@ -210,16 +164,16 @@ export function ESiteFolderSiteImportDialog({
         <DialogHeader className="pr-12">
           <DialogTitle className="flex items-center gap-2">
             <Upload className="size-4 text-muted-foreground" />
-            {step === "upload" && "Import Site IDs"}
+            {step === "upload" && "Import sites"}
             {step === "preview" && "Step 2: Validation preview"}
             {step === "done" && "Import complete"}
           </DialogTitle>
           <DialogDescription>
             {step === "upload"
-              ? "Bring the directory in before any documents. The list is Site IDs only."
+              ? "Bring the directory in before any documents. Site ID is required. TCO, MNO, and the other columns are saved when the cell has a value."
               : step === "preview"
-                ? "Nothing has been written yet. IDs already in the directory are left out."
-                : "Summary of the Site IDs that were added."}
+                ? "Nothing has been written yet. Site IDs already in the directory are left out."
+                : "Summary of the sites that were added."}
           </DialogDescription>
         </DialogHeader>
 
@@ -227,8 +181,9 @@ export function ESiteFolderSiteImportDialog({
           {step === "upload" ? (
             <>
               <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
-                Step 1: One Site ID per line, for example <span className="font-medium text-foreground">M1053</span>.
-                A spreadsheet can use a column named Site ID. Documents are uploaded after the sites are in the directory.
+                Step 1: Download the template and fill Site ID, TCO, Search ring, Region, MNO, Territory, City, and Site type.
+                Region is NCR, NLZ, SLZ, VIS, or MIN. MNO is GLOBE, SMART, or DITO. Site type is Greenfield, Rooftop, or Small cell.
+                A blank column stays blank. You can still paste one Site ID per line, for example <span className="font-medium text-foreground">M1053</span>.
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
@@ -264,7 +219,7 @@ export function ESiteFolderSiteImportDialog({
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-muted-foreground" htmlFor="esf-import-paste">
-                  Or paste Site IDs
+                  Or paste sites
                 </label>
                 <Textarea
                   id="esf-import-paste"
@@ -276,9 +231,9 @@ export function ESiteFolderSiteImportDialog({
                     setError(null);
                   }}
                 />
-                {ids.length > 0 ? (
+                {parsed.length > 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    {ids.length} Site ID{ids.length === 1 ? "" : "s"}
+                    {parsed.length} site{parsed.length === 1 ? "" : "s"}
                   </p>
                 ) : null}
               </div>
@@ -307,9 +262,20 @@ export function ESiteFolderSiteImportDialog({
                     ))}
                   </ul>
                 </div>
+              ) : ready.some((row) => siteDetail(row) !== "") ? (
+                <div className="max-h-48 overflow-y-auto rounded-lg border border-border">
+                  <ul className="divide-y divide-border text-sm">
+                    {ready.slice(0, 40).map((row) => (
+                      <li key={row.anchor_site_id} className="px-3 py-2">
+                        <span className="font-medium text-foreground">{row.anchor_site_id}</span>
+                        <span className="text-muted-foreground"> · {siteDetail(row)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  {ready.length} Site ID{ready.length === 1 ? "" : "s"} matched.
+                  {ready.length} site{ready.length === 1 ? "" : "s"} matched.
                 </p>
               )}
             </div>
@@ -351,8 +317,8 @@ export function ESiteFolderSiteImportDialog({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="button" disabled={busy || ids.length === 0} className="gap-1.5" onClick={() => void onMatch()}>
-                {busy ? "Matching…" : "Match Site IDs"}
+              <Button type="button" disabled={busy || parsed.length === 0} className="gap-1.5" onClick={() => void onMatch()}>
+                {busy ? "Matching…" : "Match sites"}
                 <ArrowRight className="size-3.5" />
               </Button>
             </>
@@ -364,7 +330,7 @@ export function ESiteFolderSiteImportDialog({
               </Button>
               <Button type="button" disabled={busy || ready.length === 0} className="gap-1.5" onClick={() => void onImport()}>
                 <Check className="size-3.5" />
-                {busy ? "Importing…" : leftOut.length > 0 ? "Import ready Site IDs" : "Start import"}
+                {busy ? "Importing…" : leftOut.length > 0 ? "Import ready sites" : "Start import"}
               </Button>
             </>
           ) : null}

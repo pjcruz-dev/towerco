@@ -13,6 +13,8 @@ use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderGapIndexController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRecurringIndexController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRegisterIndexController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRegisterShowController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRegisterStoreController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRegisterUpdateController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRequirementFileDestroyController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRequirementNotApplicableController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRequirementPreviewController;
@@ -41,6 +43,10 @@ Route::middleware('tenant.module:esitefolder')->group(function (): void {
         ->name('api.tenant.v1.esitefolder.foundation');
     Route::get('esitefolder/register', ESiteFolderRegisterIndexController::class)
         ->name('api.tenant.v1.esitefolder.register.index');
+    Route::post('esitefolder/register', ESiteFolderRegisterStoreController::class)
+        ->name('api.tenant.v1.esitefolder.register.store');
+    Route::patch('esitefolder/register/{registerItem}', ESiteFolderRegisterUpdateController::class)
+        ->name('api.tenant.v1.esitefolder.register.update');
     Route::get('esitefolder/register/{registerItem}', ESiteFolderRegisterShowController::class)
         ->name('api.tenant.v1.esitefolder.register.show');
     Route::get('esitefolder/sites', ESiteFolderSiteIndexController::class)

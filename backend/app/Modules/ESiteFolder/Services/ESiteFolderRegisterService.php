@@ -15,6 +15,9 @@ use App\Modules\Workspace\Support\WorkspaceAuditTaxonomy;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 final class ESiteFolderRegisterService extends AbstractDomainService
 {
@@ -249,6 +252,252 @@ final class ESiteFolderRegisterService extends AbstractDomainService
             'file_name_rule' => $item->file_name_rule,
             'scope' => $item->scope,
         ];
+    }
+
+    /**
+     * @return array<string, list<mixed>>
+     */
+    public static function writeRules(bool $withCode): array
+    {
+        $rules = [
+            'name' => ['required', 'string', 'max:255'],
+            'gate' => ['required', 'string', 'max:16'],
+            'milestone' => ['required', 'integer', 'min:1', 'max:7'],
+            'applies_to' => ['required', 'string', 'max:80'],
+            'library' => ['required', 'string', Rule::in(['general', 'restricted', 'restricted_recommended'])],
+            'uploaded_by_role' => ['sometimes', 'nullable', 'string', 'max:64'],
+            'verified_by_role' => ['sometimes', 'nullable', 'string', 'max:80'],
+        ];
+        if ($withCode) {
+            $rules = ['code' => ['required', 'string', 'max:16'], ...$rules];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    public function store(array $input, ?Authenticatable $actor): ESiteFolderRegisterItem
+    {
+        return $this->transaction(function () use ($input, $actor): ESiteFolderRegisterItem {
+            $code = $this->code($input['code'] ?? null);
+            if (ESiteFolderRegisterItem::query()->where('code', $code)->exists()) {
+                throw ValidationException::withMessages([
+                    'code' => 'This code is already in the register.',
+                ]);
+            }
+
+            $milestone = (int) $input['milestone'];
+            $scope = $this->scopeFor($milestone);
+            try {
+                $item = ESiteFolderRegisterItem::query()->create([
+                    'code' => $code,
+                    'name' => $this->requiredText($input['name'] ?? null, 'name', 'Document name is required.'),
+                    'gate' => $this->gate($input['gate'] ?? null),
+                    'milestone' => $milestone,
+                    'milestone_label' => $this->milestoneLabel($milestone),
+                    'applies_to' => $this->requiredText($input['applies_to'] ?? null, 'applies_to', 'Requirement is required.'),
+                    'uploaded_by_role' => $this->optionalText($input['uploaded_by_role'] ?? null) ?? 'PMO',
+                    'verified_by_role' => $this->optionalText($input['verified_by_role'] ?? null) ?? 'PMO Head',
+                    'library' => (string) $input['library'],
+                    'sub_codes' => null,
+                    'subcodes_proposed' => false,
+                    'wbs' => $code,
+                    'notes' => null,
+                    'file_name_rule' => $this->fileNameRule($scope, $code),
+                    'scope' => $scope,
+                    'sort_order' => $this->nextSortOrder($milestone),
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages([
+                    'code' => 'This code is already in the register.',
+                ]);
+            }
+
+            $opened = $this->openOnSites($item);
+            $this->audit->record(
+                module: 'esitefolder',
+                action: 'register.created',
+                summary: 'Added '.$item->code.' to milestone '.$item->milestone.'.',
+                entityType: 'esf_register_item',
+                entityId: (string) $item->id,
+                entityLabel: $item->code,
+                actor: $actor,
+                metadata: ['milestone' => $item->milestone, 'sites_opened' => $opened],
+                category: WorkspaceAuditTaxonomy::CATEGORY_DATA_CHANGE,
+                severity: WorkspaceAuditTaxonomy::SEVERITY_LOW,
+            );
+            $this->logInfo('esitefolder register code created', ['code' => $item->code, 'milestone' => $item->milestone]);
+
+            return $item;
+        });
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    public function update(ESiteFolderRegisterItem $item, array $input, ?Authenticatable $actor): ESiteFolderRegisterItem
+    {
+        return $this->transaction(function () use ($item, $input, $actor): ESiteFolderRegisterItem {
+            $milestone = (int) $input['milestone'];
+            $scope = $this->scopeFor($milestone);
+            $before = $this->present($item);
+            $item->fill([
+                'name' => $this->requiredText($input['name'] ?? null, 'name', 'Document name is required.'),
+                'gate' => $this->gate($input['gate'] ?? null),
+                'milestone' => $milestone,
+                'milestone_label' => $this->milestoneLabel($milestone),
+                'applies_to' => $this->requiredText($input['applies_to'] ?? null, 'applies_to', 'Requirement is required.'),
+                'uploaded_by_role' => $this->optionalText($input['uploaded_by_role'] ?? null) ?? $item->uploaded_by_role,
+                'verified_by_role' => $this->optionalText($input['verified_by_role'] ?? null) ?? $item->verified_by_role,
+                'library' => (string) $input['library'],
+                'scope' => $scope,
+                'file_name_rule' => $this->fileNameRule($scope, (string) $item->code),
+            ]);
+            if ((int) $before['milestone'] !== $milestone) {
+                $item->sort_order = $this->nextSortOrder($milestone);
+            }
+            $item->save();
+            $opened = $this->openOnSites($item);
+            $this->audit->record(
+                module: 'esitefolder',
+                action: 'register.updated',
+                summary: 'Updated '.$item->code.' on milestone '.$item->milestone.'.',
+                entityType: 'esf_register_item',
+                entityId: (string) $item->id,
+                entityLabel: $item->code,
+                actor: $actor,
+                metadata: ['before' => $before, 'after' => $this->present($item), 'sites_opened' => $opened],
+                category: WorkspaceAuditTaxonomy::CATEGORY_DATA_CHANGE,
+                severity: WorkspaceAuditTaxonomy::SEVERITY_LOW,
+            );
+
+            return $item->fresh() ?? $item;
+        });
+    }
+
+    private function openOnSites(ESiteFolderRegisterItem $item): int
+    {
+        if ($item->scope !== 'site') {
+            return 0;
+        }
+
+        $status = $item->applies_to === 'All'
+            ? ESiteFolderSiteRequirement::STATUS_PENDING_UPLOAD
+            : ESiteFolderSiteRequirement::STATUS_UNCONFIRMED;
+        $known = array_fill_keys(
+            ESiteFolderSiteRequirement::query()->where('register_code', $item->code)->pluck('esf_site_id')->all(),
+            true,
+        );
+        $opened = 0;
+        foreach (ESiteFolderSite::query()->pluck('id') as $siteId) {
+            if (isset($known[(string) $siteId])) {
+                continue;
+            }
+            try {
+                ESiteFolderSiteRequirement::query()->create([
+                    'esf_site_id' => $siteId,
+                    'register_code' => $item->code,
+                    'status' => $status,
+                ]);
+                $opened++;
+            } catch (UniqueConstraintViolationException) {
+                continue;
+            }
+        }
+
+        return $opened;
+    }
+
+    private function nextSortOrder(int $milestone): int
+    {
+        $last = ESiteFolderRegisterItem::query()->where('milestone', $milestone)->max('sort_order');
+        $last = $last === null ? (int) ESiteFolderRegisterItem::query()->max('sort_order') : (int) $last;
+        ESiteFolderRegisterItem::query()->where('sort_order', '>', $last)->increment('sort_order');
+
+        return $last + 1;
+    }
+
+    private function scopeFor(int $milestone): string
+    {
+        if ($milestone === 1) {
+            return 'batch';
+        }
+        if ($milestone === 7) {
+            return 'event';
+        }
+
+        return 'site';
+    }
+
+    private function milestoneLabel(int $milestone): string
+    {
+        $existing = ESiteFolderRegisterItem::query()->where('milestone', $milestone)->value('milestone_label');
+        if (is_string($existing) && $existing !== '') {
+            return $existing;
+        }
+
+        $labels = [
+            1 => '1 Endorsement & planning',
+            2 => '2 Site acquisition (SAQ)',
+            3 => '3 Pre-construction (engineering & design)',
+            4 => '4 Permitting',
+            5 => '5 Construction & implementation',
+            6 => '6 RFTI, site license, billing & handover',
+            7 => '7 Project governance & contract controls',
+        ];
+
+        return $labels[$milestone] ?? (string) $milestone;
+    }
+
+    private function fileNameRule(string $scope, string $code): string
+    {
+        $prefix = $scope === 'batch' ? 'BATCHREF' : 'SITEID';
+
+        return $prefix.'_'.$code.'_YYYYMMDD_v01.pdf';
+    }
+
+    private function code(mixed $value): string
+    {
+        $code = strtoupper($this->requiredText($value, 'code', 'Code is required.'));
+        if (preg_match('/^[A-Z][A-Z0-9]{1,15}$/', $code) !== 1) {
+            throw ValidationException::withMessages([
+                'code' => 'Use a short code such as D90.',
+            ]);
+        }
+
+        return $code;
+    }
+
+    private function gate(mixed $value): string
+    {
+        $gate = $this->requiredText($value, 'gate', 'Gate is required.');
+        if (preg_match('/^g\d+$/i', $gate) === 1) {
+            return strtoupper($gate);
+        }
+
+        return $gate;
+    }
+
+    private function requiredText(mixed $value, string $field, string $message): string
+    {
+        $text = $this->optionalText($value);
+        if ($text === null) {
+            throw ValidationException::withMessages([$field => $message]);
+        }
+
+        return $text;
+    }
+
+    private function optionalText(mixed $value): ?string
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+        $trimmed = trim($value);
+
+        return $trimmed === '' ? null : $trimmed;
     }
 
     /**

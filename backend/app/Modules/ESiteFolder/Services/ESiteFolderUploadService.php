@@ -411,13 +411,13 @@ final class ESiteFolderUploadService extends AbstractDomainService
         abort_if($batch === null, 404);
         if ($item->scope !== 'batch') {
             throw ValidationException::withMessages([
-                'code' => 'Only D01–D07 are filed on a batch.',
+                'code' => 'Only batch documents are filed on a batch.',
             ]);
         }
         $reference = trim((string) $batch->reference);
         if ($reference === '' || preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,64}$/', $reference) !== 1) {
             throw ValidationException::withMessages([
-                'reference' => 'Set a batch reference before filing D01–D07. The workbook does not name one.',
+                'reference' => 'Set a batch reference before filing batch documents. The workbook does not name one.',
             ]);
         }
 

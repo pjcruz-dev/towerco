@@ -31,6 +31,7 @@ import { useTenantNotificationUnreadCount } from "@/hooks/use-tenant-notificatio
 import { notificationShellForPath } from "@/modules/notifications/shell";
 import { isEApprovalSampleTourActive } from "@/lib/help/e-approval-tour-fixtures";
 import { isDocExtractTourActive } from "@/lib/help/doc-extract-live-tour";
+import { isESiteFolderTourActive } from "@/lib/help/esitefolder-live-tour";
 import { isTicketingTourActive } from "@/lib/help/ticketing-live-tour";
 import { liveAppNavItem } from "@/lib/navigation/live-app-nav";
 import { isNavActive } from "@/lib/navigation/is-nav-active";
@@ -107,7 +108,8 @@ export function AppSidebar() {
   const tourActive =
     isEApprovalSampleTourActive(searchParams) ||
     isTicketingTourActive(searchParams) ||
-    isDocExtractTourActive(searchParams);
+    isDocExtractTourActive(searchParams) ||
+    isESiteFolderTourActive(searchParams);
   const user = useAuthStore((state) => state.user);
   const activeTenantId = useAuthStore((state) => state.activeTenantId);
   const effectivePermissions = useAuthStore((state) => state.effectivePermissions);
@@ -253,16 +255,19 @@ export function AppSidebar() {
                           ? "ea-nav-e-approval"
                           : item.title === "Ticketing"
                             ? "tk-nav-ticketing"
-                            : item.title === "DocExtract"
+                              : item.title === "DocExtract"
                               ? "dx-nav-doc-extract"
-                              : undefined
+                              : item.title === "eSiteFolder"
+                                ? "esf-nav-esitefolder"
+                                : undefined
                     }
                     forceOpen={
                       tourActive &&
                       (item.title === "Settings" ||
                         item.title === "E-Forms" ||
                         item.title === "Ticketing" ||
-                        item.title === "DocExtract")
+                        item.title === "DocExtract" ||
+                        item.title === "eSiteFolder")
                     }
                     wrapSub={
                       item.title === "E-Forms"
@@ -331,7 +336,15 @@ export function AppSidebar() {
                                   tourNav: "/doc-extract/templates",
                                 }
                               : null;
-                      const tourNavMeta = eApprovalNav ?? ticketingNav ?? docExtractNav;
+                      const esitefolderNav =
+                        pathOnly === "/esitefolder"
+                          ? { dataHelp: "esf-nav-overview", tourNav: "/esitefolder" }
+                          : pathOnly === "/esitefolder/sites"
+                            ? { dataHelp: "esf-nav-sites", tourNav: "/esitefolder/sites" }
+                            : pathOnly === "/esitefolder/register"
+                              ? { dataHelp: "esf-nav-documents", tourNav: "/esitefolder/register" }
+                              : null;
+                      const tourNavMeta = eApprovalNav ?? ticketingNav ?? docExtractNav ?? esitefolderNav;
                       return {
                         title,
                         href,

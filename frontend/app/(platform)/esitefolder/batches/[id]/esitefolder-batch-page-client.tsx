@@ -94,7 +94,7 @@ export function ESiteFolderBatchPageClient() {
                 These files belong to the batch. Linking a site does not create a site file.
                 {batch.reference
                   ? " PDF only. A new store keeps the previous version."
-                  : " Filing needs a batch reference. The workbook does not name one, so this batch cannot take D01–D07 yet."}
+                  : " Filing needs a batch reference. The workbook does not name one, so this batch cannot take batch documents yet."}
               </p>
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full text-left text-sm">

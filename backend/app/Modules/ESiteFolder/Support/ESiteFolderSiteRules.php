@@ -96,6 +96,49 @@ final class ESiteFolderSiteRules
     }
 
     /**
+     * Site-directory import. `anchor_site_ids` stays for a Site ID list.
+     * `sites` carries the other directory columns on the same row.
+     *
+     * @return array<string, list<mixed>>
+     */
+    public static function importRequestRules(): array
+    {
+        $column = ['sometimes', 'nullable', 'string', 'max:500'];
+
+        return [
+            'anchor_site_ids' => ['required_without:sites', 'prohibits:sites', 'array', 'min:1', 'max:500'],
+            'anchor_site_ids.*' => ['required', 'string', 'max:128'],
+            'sites' => ['required_without:anchor_site_ids', 'array', 'min:1', 'max:500'],
+            'sites.*.anchor_site_id' => ['required', 'string', 'max:128'],
+            'sites.*.tco_site_id' => $column,
+            'sites.*.search_ring' => $column,
+            'sites.*.region' => $column,
+            'sites.*.mno' => $column,
+            'sites.*.territory' => $column,
+            'sites.*.city' => $column,
+            'sites.*.site_type' => $column,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return list<array<string, mixed>>
+     */
+    public static function importRows(array $validated): array
+    {
+        if (isset($validated['sites']) && is_array($validated['sites'])) {
+            return array_values($validated['sites']);
+        }
+
+        $ids = is_array($validated['anchor_site_ids'] ?? null) ? $validated['anchor_site_ids'] : [];
+
+        return array_map(
+            static fn (mixed $id): array => ['anchor_site_id' => is_string($id) ? $id : ''],
+            $ids,
+        );
+    }
+
+    /**
      * @param  list<string>  $fields
      */
     public static function normalizeStrings(Request $request, array $fields): void

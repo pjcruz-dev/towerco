@@ -3,6 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
+import { ESiteFolderHelpEntryActions } from "@/components/help/esitefolder-help-entry-actions";
+import { LiveProductTourHost } from "@/components/help/live-product-tour-host";
 import { PermissionGate } from "@/components/layout/permission-gate";
 import { Button } from "@/components/ui/button";
 import { PageLoadingShell } from "@/components/ui/page-skeletons";
@@ -22,6 +24,7 @@ export function ESiteFolderFoundationPageClient() {
 
   return (
     <PermissionGate requiredPermissions={[permissions.esitefolderRegisterView]}>
+      <LiveProductTourHost />
       <div className="space-y-6">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -30,9 +33,12 @@ export function ESiteFolderFoundationPageClient() {
               Project waterfall for the seven milestones. Each stage fills as documents are filed on the sites.
             </p>
           </div>
-          <Button variant="outline" render={<Link href="/esitefolder/sites" />}>
-            Site directory
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ESiteFolderHelpEntryActions />
+            <Button variant="outline" render={<Link href="/esitefolder/sites" />}>
+              Site directory
+            </Button>
+          </div>
         </header>
 
         {query.isPending ? <PageLoadingShell label="Loading overview" /> : null}
@@ -73,7 +79,7 @@ export function ESiteFolderFoundationPageClient() {
               </p>
             ) : null}
 
-            <section aria-labelledby="esf-waterfall-heading">
+            <section aria-labelledby="esf-waterfall-heading" data-help="esf-overview">
               <h2 id="esf-waterfall-heading" className="text-base font-medium text-foreground">
                 Milestone waterfall
               </h2>

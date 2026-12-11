@@ -15,11 +15,8 @@ class ESiteFolderSiteImportPlanController extends AbstractApiController
     {
         abort_unless($request->user()?->can('esitefolder:sites:manage'), 403);
 
-        $validated = $request->validate([
-            'anchor_site_ids' => ['required', 'array', 'min:1', 'max:500'],
-            'anchor_site_ids.*' => ['required', 'string', 'max:128'],
-        ]);
+        $validated = $request->validate(ESiteFolderSiteRules::importRequestRules());
 
-        return $this->ok($sites->importPlan($validated['anchor_site_ids']));
+        return $this->ok($sites->importPlan(ESiteFolderSiteRules::importRows($validated)));
     }
 }

@@ -129,6 +129,65 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
         tenancy()->end();
     }
 
+    public function test_site_import_keeps_tco_mno_and_the_other_directory_columns(): void
+    {
+        $row = [
+            'anchor_site_id' => 'COL-1',
+            'tco_site_id' => ' TCO-9 ',
+            'search_ring' => 'Ring A',
+            'region' => 'ncr',
+            'mno' => 'globe',
+            'territory' => 'Quezon',
+            'city' => 'Quezon City',
+            'site_type' => 'rooftop',
+        ];
+
+        $plan = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites/import/plan', [
+                'sites' => [
+                    $row,
+                    [
+                        'anchor_site_id' => 'COL-2',
+                        'mno' => 'PLDT',
+                    ],
+                ],
+            ]);
+
+        $plan->assertOk()
+            ->assertJsonPath('data.0.anchor_site_id', 'COL-1')
+            ->assertJsonPath('data.0.ready', true)
+            ->assertJsonPath('data.0.tco_site_id', 'TCO-9')
+            ->assertJsonPath('data.0.region', 'NCR')
+            ->assertJsonPath('data.0.mno', 'GLOBE')
+            ->assertJsonPath('data.0.site_type', 'Rooftop')
+            ->assertJsonPath('data.1.anchor_site_id', 'COL-2')
+            ->assertJsonPath('data.1.ready', false)
+            ->assertJsonPath('data.1.reason', 'MNO must be GLOBE, SMART, or DITO.');
+
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites/import', [
+                'sites' => [$row, ['anchor_site_id' => 'COL-2', 'mno' => 'PLDT']],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.created', 1)
+            ->assertJsonPath('data.skipped.0.anchor_site_id', 'COL-2');
+
+        tenancy()->initialize($this->testTenant);
+        $added = ESiteFolderSite::query()->where('anchor_site_id', 'COL-1')->first();
+        $this->assertNotNull($added);
+        $this->assertSame('TCO-9', $added->tco_site_id);
+        $this->assertSame('Ring A', $added->search_ring);
+        $this->assertSame('NCR', $added->region);
+        $this->assertSame('GLOBE', $added->mno);
+        $this->assertSame('Quezon', $added->territory);
+        $this->assertSame('Quezon City', $added->city);
+        $this->assertSame('Rooftop', $added->site_type);
+        $this->assertNull(ESiteFolderSite::query()->where('anchor_site_id', 'COL-2')->first());
+        tenancy()->end();
+    }
+
     public function test_region_and_mno_nullability_rolls_back_and_migrates_again(): void
     {
         tenancy()->initialize($this->testTenant);

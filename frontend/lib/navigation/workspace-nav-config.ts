@@ -129,6 +129,11 @@ export const workspaceNavGroups: WorkspaceNavGroup[] = [
             href: "/esitefolder/sites",
             permissions: ["esitefolder:sites:view"],
           },
+          {
+            title: "Documents",
+            href: "/esitefolder/register",
+            permissions: ["esitefolder:register:view"],
+          },
         ],
       },
       {
@@ -721,7 +726,7 @@ export const workspaceNavGroups: WorkspaceNavGroup[] = [
         title: "Help",
         icon: CircleHelp,
         href: "/help",
-        permissions: ["e_approval:view"],
+        permissions: ["e_approval:view", "esitefolder:register:view"],
         permissionsMatch: "any",
       },
     ],

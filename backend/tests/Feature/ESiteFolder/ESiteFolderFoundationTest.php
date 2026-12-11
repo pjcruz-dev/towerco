@@ -9,6 +9,7 @@ use App\Core\Http\Middleware\EnsureMfaVerified;
 use App\Models\Tenant;
 use App\Modules\AdminOne\Models\TenantRole;
 use App\Modules\ESiteFolder\Models\ESiteFolderRegisterItem;
+use App\Modules\ESiteFolder\Models\ESiteFolderSiteRequirement;
 use App\Modules\Identity\Models\TenantUser;
 use App\Modules\Tenancy\Services\TenantRbacBaselineService;
 use App\Modules\Workspace\Models\TenantActivityLog;
@@ -235,5 +236,75 @@ final class ESiteFolderFoundationTest extends TestCase
         $this->assertNotContains('esitefolder:sites:view', $names);
         $this->assertContains('esitefolder:register:view', $names);
         tenancy()->end();
+    }
+
+    public function test_a_document_can_be_added_to_any_milestone_and_shows_on_the_site(): void
+    {
+        $created = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites', [
+                'anchor_site_id' => 'REG-1',
+                'region' => 'NCR',
+                'mno' => 'GLOBE',
+            ]);
+        $created->assertCreated();
+        $siteId = (string) $created->json('data.id');
+
+        $milestoneOne = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/register', [
+                'code' => 'd90',
+                'name' => 'Extra endorsement note',
+                'gate' => 'g1',
+                'milestone' => 1,
+                'applies_to' => 'All (per MNO batch)',
+                'library' => 'general',
+            ]);
+        $milestoneOne->assertCreated()
+            ->assertJsonPath('data.code', 'D90')
+            ->assertJsonPath('data.milestone', 1)
+            ->assertJsonPath('data.scope', 'batch')
+            ->assertJsonPath('data.gate', 'G1');
+
+        $milestoneFive = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/register', [
+                'code' => 'D91',
+                'name' => 'Extra construction record',
+                'gate' => 'G10',
+                'milestone' => 5,
+                'applies_to' => 'All',
+                'library' => 'general',
+            ]);
+        $milestoneFive->assertCreated()
+            ->assertJsonPath('data.scope', 'site')
+            ->assertJsonPath('data.milestone_label', '5 Construction & implementation');
+
+        $workspace = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/esitefolder/sites/'.$siteId.'/workspace');
+        $workspace->assertOk();
+        $codes = collect($workspace->json('data.milestones'))
+            ->flatMap(fn (array $milestone): array => collect($milestone['documents'])->pluck('code')->all())
+            ->all();
+        $this->assertContains('D90', $codes);
+        $this->assertContains('D91', $codes);
+
+        tenancy()->initialize($this->testTenant);
+        $this->assertSame(
+            'pending_upload',
+            ESiteFolderSiteRequirement::query()
+                ->where('esf_site_id', $siteId)
+                ->where('register_code', 'D91')
+                ->value('status'),
+        );
+        tenancy()->end();
+
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/esitefolder/foundation')
+            ->assertOk()
+            ->assertJsonPath('data.overview.milestones.0.document_count', 8)
+            ->assertJsonPath('data.overview.milestones.4.document_count', 18);
     }
 }

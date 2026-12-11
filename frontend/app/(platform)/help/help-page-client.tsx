@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { BookOpen, CreditCard, FileScan, Fingerprint, Play, ShieldCheck } from "lucide-react";
+import { BookOpen, CreditCard, FileScan, Fingerprint, FolderArchive, Play, ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
 
 import { PermissionGate } from "@/components/layout/permission-gate";
@@ -22,6 +22,7 @@ import {
   E_APPROVAL_FINANCE_TOUR_ID,
 } from "@/lib/help/e-approval-finance-tour";
 import { docExtractTourStartHref } from "@/lib/help/doc-extract-live-tour";
+import { ESITEFOLDER_TOUR_GUIDE_PATH, esitefolderTourStartHref, ESITEFOLDER_LIVE_TOUR_ID } from "@/lib/help/esitefolder-live-tour";
 import { passkeysTourStartHref } from "@/lib/help/passkeys-live-tour";
 import { mfaTourStartHref } from "@/lib/help/mfa-live-tour";
 import { ticketingTourStartHref, TICKETING_TOUR_GUIDE_PATH } from "@/lib/help/ticketing-live-tour";
@@ -272,6 +273,50 @@ function MfaTourGuideCard() {
   );
 }
 
+function ESiteFolderTourGuideCard() {
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+  const tenantId = useAuthStore((state) => state.activeTenantId);
+  const canView = usePermission([permissions.esitefolderRegisterView]);
+
+  if (!canView) {
+    return null;
+  }
+
+  return (
+    <>
+      <Link
+        href={ESITEFOLDER_TOUR_GUIDE_PATH}
+        className="rounded-xl border border-border bg-card p-5 shadow-sm transition-colors hover:bg-muted/30"
+      >
+        <p className="text-xs font-medium text-muted-foreground">Guide</p>
+        <h3 className="mt-2 text-base font-medium text-foreground">eSiteFolder tour guide</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          How to import sites with TCO and MNO, file every milestone, and add a document code without a code change.
+        </p>
+        <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-sky-700 dark:text-sky-400">
+          <BookOpen className="h-3.5 w-3.5" aria-hidden />
+          Open tour guide →
+        </p>
+      </Link>
+      <Link
+        href={esitefolderTourStartHref(0)}
+        onClick={() => dismissLiveTourPrompt(ESITEFOLDER_LIVE_TOUR_ID, userId, tenantId)}
+        className="rounded-xl border border-border bg-card p-5 shadow-sm transition-colors hover:bg-muted/30"
+      >
+        <p className="text-xs font-medium text-muted-foreground">Interactive</p>
+        <h3 className="mt-2 text-base font-medium text-foreground">eSiteFolder product tour</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Walk Overview, the site directory, the import template, and documents on all seven milestones.
+        </p>
+        <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-sky-700 dark:text-sky-400">
+          <FolderArchive className="h-3.5 w-3.5" aria-hidden />
+          Start eSiteFolder tour →
+        </p>
+      </Link>
+    </>
+  );
+}
+
 function DocExtractTourGuideCard() {
   const userId = useAuthStore((state) => state.user?.id ?? null);
   const tenantId = useAuthStore((state) => state.activeTenantId);
@@ -310,6 +355,7 @@ export function HelpPageClient() {
   const groups = groupGuidesByModule(query.data ?? []);
   const canViewTicketing = usePermission([permissions.ticketingView]);
   const canViewDocExtract = usePermission([permissions.docExtractView]);
+  const canViewESiteFolder = usePermission([permissions.esitefolderRegisterView]);
 
   return (
     <PermissionGate
@@ -318,6 +364,7 @@ export function HelpPageClient() {
         permissions.eApprovalView,
         permissions.ticketingView,
         permissions.docExtractView,
+        permissions.esitefolderRegisterView,
       ]}
     >
       <div className="space-y-8">
@@ -325,7 +372,7 @@ export function HelpPageClient() {
         <header>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Help</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Product tours and guides for E-Forms, Ticketing, DocExtract, and account security.
+            Product tours and guides for E-Forms, Ticketing, DocExtract, eSiteFolder, and account security.
           </p>
         </header>
 
@@ -352,6 +399,15 @@ export function HelpPageClient() {
             <div className="grid gap-4 sm:grid-cols-2">
               <TicketingTourGuideCard />
               <TicketingFullTourGuideCard />
+            </div>
+          </section>
+        ) : null}
+
+        {canViewESiteFolder ? (
+          <section className="space-y-4">
+            <h2 className="text-xl font-semibold text-foreground">eSiteFolder</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <ESiteFolderTourGuideCard />
             </div>
           </section>
         ) : null}

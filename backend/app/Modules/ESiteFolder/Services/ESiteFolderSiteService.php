@@ -118,12 +118,24 @@ final class ESiteFolderSiteService extends AbstractDomainService
     }
 
     /**
-     * Preview a list of Site IDs. Nothing is stored.
+     * Preview directory rows. Nothing is stored.
+     * A Site ID list still works. Filled TCO, MNO, and the other columns are kept.
      *
-     * @param  list<string>  $ids
-     * @return list<array{anchor_site_id: string, ready: bool, reason: ?string}>
+     * @param  list<array<string, mixed>>  $incoming
+     * @return list<array{
+     *     anchor_site_id: string,
+     *     tco_site_id: ?string,
+     *     search_ring: ?string,
+     *     region: ?string,
+     *     mno: ?string,
+     *     territory: ?string,
+     *     city: ?string,
+     *     site_type: ?string,
+     *     ready: bool,
+     *     reason: ?string
+     * }>
      */
-    public function importPlan(array $ids): array
+    public function importPlan(array $incoming): array
     {
         $existing = [];
         foreach (ESiteFolderSite::query()->pluck('anchor_site_id') as $anchor) {
@@ -132,16 +144,12 @@ final class ESiteFolderSiteService extends AbstractDomainService
 
         $seen = [];
         $rows = [];
-        foreach ($ids as $id) {
-            $anchor = trim((string) $id);
+        foreach ($incoming as $input) {
+            $row = $this->directoryRow($input);
+            $anchor = $row['anchor_site_id'];
             if ($anchor === '') {
                 continue;
             }
-            $row = [
-                'anchor_site_id' => $anchor,
-                'ready' => false,
-                'reason' => null,
-            ];
             if (strlen($anchor) > 128 || preg_match(ESiteFolderSiteRules::anchorPattern(), $anchor) !== 1) {
                 $row['reason'] = 'Use letters, numbers, dots, hyphens, or underscores.';
                 $rows[] = $row;
@@ -162,7 +170,9 @@ final class ESiteFolderSiteService extends AbstractDomainService
                 continue;
             }
             $seen[$key] = true;
-            $row['ready'] = true;
+            if ($row['reason'] === null) {
+                $row['ready'] = true;
+            }
             $rows[] = $row;
         }
 
@@ -170,16 +180,16 @@ final class ESiteFolderSiteService extends AbstractDomainService
     }
 
     /**
-     * Add the Site IDs that the preview marked ready. Region and MNO stay blank.
+     * Add the rows the preview marked ready, including the directory columns.
      *
-     * @param  list<string>  $ids
+     * @param  list<array<string, mixed>>  $incoming
      * @return array{created: int, skipped: list<array{anchor_site_id: string, reason: string}>}
      */
-    public function importList(array $ids, ?Authenticatable $actor): array
+    public function importList(array $incoming, ?Authenticatable $actor): array
     {
         $created = 0;
         $skipped = [];
-        foreach ($this->importPlan($ids) as $row) {
+        foreach ($this->importPlan($incoming) as $row) {
             if (! $row['ready']) {
                 $skipped[] = [
                     'anchor_site_id' => $row['anchor_site_id'],
@@ -191,6 +201,13 @@ final class ESiteFolderSiteService extends AbstractDomainService
             try {
                 $this->create([
                     'anchor_site_id' => $row['anchor_site_id'],
+                    'tco_site_id' => $row['tco_site_id'],
+                    'search_ring' => $row['search_ring'],
+                    'region' => $row['region'],
+                    'mno' => $row['mno'],
+                    'territory' => $row['territory'],
+                    'city' => $row['city'],
+                    'site_type' => $row['site_type'],
                 ], $actor);
                 $created++;
             } catch (ValidationException $exception) {
@@ -203,6 +220,100 @@ final class ESiteFolderSiteService extends AbstractDomainService
         }
 
         return ['created' => $created, 'skipped' => $skipped];
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array{
+     *     anchor_site_id: string,
+     *     tco_site_id: ?string,
+     *     search_ring: ?string,
+     *     region: ?string,
+     *     mno: ?string,
+     *     territory: ?string,
+     *     city: ?string,
+     *     site_type: ?string,
+     *     ready: bool,
+     *     reason: ?string
+     * }
+     */
+    private function directoryRow(array $input): array
+    {
+        $checks = [
+            'tco_site_id' => $this->limitedText($input['tco_site_id'] ?? null, 128, 'TCO must be 128 characters or fewer.'),
+            'search_ring' => $this->limitedText($input['search_ring'] ?? null, 128, 'Search ring must be 128 characters or fewer.'),
+            'territory' => $this->limitedText($input['territory'] ?? null, 64, 'Territory must be 64 characters or fewer.'),
+            'city' => $this->limitedText($input['city'] ?? null, 128, 'City must be 128 characters or fewer.'),
+            'region' => $this->choice($input['region'] ?? null, ESiteFolderSiteRules::REGIONS, 'Region must be NCR, NLZ, SLZ, VIS, or MIN.'),
+            'mno' => $this->choice($input['mno'] ?? null, ESiteFolderSiteRules::MNOS, 'MNO must be GLOBE, SMART, or DITO.'),
+            'site_type' => $this->choice($input['site_type'] ?? null, ESiteFolderSiteRules::SITE_TYPES, 'Site type must be Greenfield, Rooftop, or Small cell.'),
+        ];
+
+        $reason = null;
+        $values = [];
+        foreach ($checks as $key => $check) {
+            $values[$key] = $check['value'];
+            if ($reason === null && $check['reason'] !== null) {
+                $reason = $check['reason'];
+            }
+        }
+
+        return [
+            'anchor_site_id' => trim((string) ($input['anchor_site_id'] ?? '')),
+            'tco_site_id' => $values['tco_site_id'],
+            'search_ring' => $values['search_ring'],
+            'region' => $values['region'],
+            'mno' => $values['mno'],
+            'territory' => $values['territory'],
+            'city' => $values['city'],
+            'site_type' => $values['site_type'],
+            'ready' => false,
+            'reason' => $reason,
+        ];
+    }
+
+    /**
+     * @return array{value: ?string, reason: ?string}
+     */
+    private function limitedText(mixed $value, int $max, string $reason): array
+    {
+        $text = $this->optionalLabel($this->asText($value));
+        if ($text === null) {
+            return ['value' => null, 'reason' => null];
+        }
+        if (strlen($text) > $max) {
+            return ['value' => null, 'reason' => $reason];
+        }
+
+        return ['value' => $text, 'reason' => null];
+    }
+
+    /**
+     * @param  list<string>  $options
+     * @return array{value: ?string, reason: ?string}
+     */
+    private function choice(mixed $value, array $options, string $reason): array
+    {
+        $text = $this->optionalLabel($this->asText($value));
+        if ($text === null) {
+            return ['value' => null, 'reason' => null];
+        }
+        foreach ($options as $option) {
+            if (strcasecmp($text, $option) === 0) {
+                return ['value' => $option, 'reason' => null];
+            }
+        }
+
+        return ['value' => null, 'reason' => $reason];
+    }
+
+    private function asText(mixed $value): mixed
+    {
+        if (is_int($value) || is_float($value)) {
+            return (string) $value;
+        }
+
+        return $value;
     }
 
     private function optionalLabel(mixed $value): ?string

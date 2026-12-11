@@ -8,6 +8,7 @@ import type {
   ESiteFolderFoundation,
   ESiteFolderGap,
   ESiteFolderRecurringProposal,
+  ESiteFolderRegisterItem,
   ESiteFolderRemark,
   ESiteFolderSite,
   ESiteFolderSiteDetail,
@@ -19,6 +20,37 @@ import type {
 
 export async function fetchESiteFolderFoundation(): Promise<ESiteFolderFoundation> {
   const response = await apiClient.get<{ data: ESiteFolderFoundation }>("/esitefolder/foundation");
+  return response.data.data;
+}
+
+export type ESiteFolderRegisterInput = {
+  code?: string;
+  name: string;
+  gate: string;
+  milestone: number;
+  applies_to: string;
+  library: ESiteFolderRegisterItem["library"];
+  uploaded_by_role?: string | null;
+  verified_by_role?: string | null;
+};
+
+export async function fetchESiteFolderRegister(): Promise<ESiteFolderRegisterItem[]> {
+  const response = await apiClient.get<{ data: ESiteFolderRegisterItem[] }>("/esitefolder/register");
+  return response.data.data;
+}
+
+export async function createESiteFolderRegisterItem(
+  input: ESiteFolderRegisterInput & { code: string },
+): Promise<ESiteFolderRegisterItem> {
+  const response = await apiClient.post<{ data: ESiteFolderRegisterItem }>("/esitefolder/register", input);
+  return response.data.data;
+}
+
+export async function updateESiteFolderRegisterItem(
+  id: string,
+  input: ESiteFolderRegisterInput,
+): Promise<ESiteFolderRegisterItem> {
+  const response = await apiClient.patch<{ data: ESiteFolderRegisterItem }>(`/esitefolder/register/${id}`, input);
   return response.data.data;
 }
 
@@ -49,16 +81,28 @@ export async function fetchESiteFolderWorkspace(id: string): Promise<ESiteFolder
   return response.data.data;
 }
 
-export type ESiteFolderSiteImportRow = {
+export type ESiteFolderSiteImportInput = {
   anchor_site_id: string;
+  tco_site_id?: string | null;
+  search_ring?: string | null;
+  region?: string | null;
+  mno?: string | null;
+  territory?: string | null;
+  city?: string | null;
+  site_type?: string | null;
+};
+
+export type ESiteFolderSiteImportRow = ESiteFolderSiteImportInput & {
   ready: boolean;
   reason: string | null;
 };
 
-export async function planESiteFolderSiteImport(anchorSiteIds: string[]): Promise<ESiteFolderSiteImportRow[]> {
+export async function planESiteFolderSiteImport(
+  sites: ESiteFolderSiteImportInput[],
+): Promise<ESiteFolderSiteImportRow[]> {
   const response = await apiClient.post<{ data: ESiteFolderSiteImportRow[] }>(
     "/esitefolder/sites/import/plan",
-    { anchor_site_ids: anchorSiteIds },
+    { sites },
     { timeout: 120_000 },
   );
 
@@ -66,7 +110,7 @@ export async function planESiteFolderSiteImport(anchorSiteIds: string[]): Promis
 }
 
 export async function importESiteFolderSites(input: {
-  anchor_site_ids: string[];
+  sites: ESiteFolderSiteImportInput[];
 }): Promise<{ created: number; skipped: { anchor_site_id: string; reason: string }[] }> {
   const response = await apiClient.post<{
     data: { created: number; skipped: { anchor_site_id: string; reason: string }[] };

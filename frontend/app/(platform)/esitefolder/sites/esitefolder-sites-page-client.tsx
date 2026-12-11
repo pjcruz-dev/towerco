@@ -12,6 +12,7 @@ import {
   buildESiteFolderSiteColumns,
   ESITEFOLDER_SITE_EXPORT_COLUMN_MAP,
 } from "@/components/esitefolder/esitefolder-site-table-columns";
+import { LiveProductTourHost } from "@/components/help/live-product-tour-host";
 import { PermissionGate } from "@/components/layout/permission-gate";
 import { ModuleListToolbar } from "@/components/registry/module-list-toolbar";
 import { PaginatedListFooter } from "@/components/registry/paginated-list-footer";
@@ -215,18 +216,19 @@ export function ESiteFolderSitesPageClient() {
 
   return (
     <PermissionGate requiredPermissions={[permissions.esitefolderSitesView]}>
+      <LiveProductTourHost />
       <div className="space-y-4">
-        <header className="flex flex-wrap items-end justify-between gap-3">
+        <header className="flex flex-wrap items-end justify-between gap-3" data-help="esf-sites">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">Site directory</h1>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Anchor site IDs for this workspace. Open a site to file its documents, or import a list and upload the PDFs in bulk.
+              Anchor site IDs for this workspace. Import can include TCO, MNO, region, and the other directory columns. Open a site to file its documents.
             </p>
           </div>
           {canAdd || canUploadFiles || canImport ? (
             <div className="flex flex-wrap gap-2">
               {canImport ? (
-                <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
+                <Button type="button" variant="outline" data-help="esf-import" onClick={() => setImportOpen(true)}>
                   Import
                 </Button>
               ) : null}

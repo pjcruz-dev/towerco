@@ -54,7 +54,7 @@ export function ESiteFolderBatchesPageClient() {
         <header>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Batches</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            D01–D07 stay on the batch. Linking a site does not copy those files onto the site, and it does not
+            Batch documents stay on the batch. Linking a site does not copy those files onto the site, and it does not
             create a site requirement. The workbook does not name a batch reference, so leave it blank.
           </p>
         </header>

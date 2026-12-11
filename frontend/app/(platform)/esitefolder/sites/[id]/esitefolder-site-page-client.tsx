@@ -8,6 +8,8 @@ import { useState } from "react";
 import { useESiteFolderAccess } from "@/components/esitefolder/esitefolder-role-field-access";
 import { ESiteFolderPdfDrop } from "@/components/esitefolder/esitefolder-pdf-drop";
 import { ESiteFolderPdfPreviewDialog } from "@/components/esitefolder/esitefolder-pdf-preview-dialog";
+import { ESiteFolderRegisterDocumentSheet } from "@/components/esitefolder/esitefolder-register-document-sheet";
+import { LiveProductTourHost } from "@/components/help/live-product-tour-host";
 import { PermissionGate } from "@/components/layout/permission-gate";
 import { Button } from "@/components/ui/button";
 import {
@@ -160,6 +162,7 @@ export function ESiteFolderSitePageClient() {
 
   return (
     <PermissionGate requiredPermissions={[permissions.esitefolderSitesView]}>
+      <LiveProductTourHost />
       <div className="space-y-6">
         <p>
           <Link
@@ -212,12 +215,13 @@ export function ESiteFolderSitePageClient() {
               </div>
             </section>
 
-            <div className="space-y-3">
+            <div className="space-y-3" data-help="esf-milestones">
               {workspace.milestones.map((milestone) => (
                 <MilestoneCard
                   key={milestone.number}
                   siteId={id}
                   milestone={milestone}
+                  canAddDocument={canManage}
                   canUpload={canUploadFiles}
                   canRemove={canRemoveFiles}
                   canVerify={canVerify}
@@ -266,6 +270,7 @@ function CompletionBar({ filed, total, pending }: { filed: number; total: number
 function MilestoneCard({
   siteId,
   milestone,
+  canAddDocument,
   canUpload: canUploadFiles,
   canRemove: canRemoveFiles,
   canVerify,
@@ -276,6 +281,7 @@ function MilestoneCard({
 }: {
   siteId: string;
   milestone: ESiteFolderWorkspaceMilestone;
+  canAddDocument: boolean;
   canUpload: boolean;
   canRemove: boolean;
   canVerify: boolean;
@@ -285,6 +291,7 @@ function MilestoneCard({
   onToggle: () => void;
 }) {
   const queryClient = useQueryClient();
+  const [addingDocument, setAddingDocument] = useState(false);
   const [uploadCode, setUploadCode] = useState<string | null>(null);
   const [uploadSub, setUploadSub] = useState("");
   const [uploadFile, setUploadFile] = useState<File | null>(null);
@@ -420,9 +427,16 @@ function MilestoneCard({
       </h2>
       {open ? (
         <div id={panelId} className="border-t border-border px-4 py-3">
-          {milestone.kind === "batch" ? (
-            <p className="mb-3 text-sm text-muted-foreground">D01–D07 are filed on this site.</p>
-          ) : null}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-muted-foreground">
+              {milestone.documents.length} document{milestone.documents.length === 1 ? "" : "s"} on this milestone.
+            </p>
+            {canAddDocument ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => setAddingDocument(true)}>
+                Add document
+              </Button>
+            ) : null}
+          </div>
           {actionMessage ? (
             <p className="mb-3 text-sm text-destructive" role="alert">
               {actionMessage}
@@ -677,6 +691,14 @@ function MilestoneCard({
           </Dialog>
         </div>
       ) : null}
+      <ESiteFolderRegisterDocumentSheet
+        open={addingDocument}
+        milestone={milestone.number}
+        onOpenChange={setAddingDocument}
+        onSaved={() => {
+          void refresh();
+        }}
+      />
     </section>
   );
 }
