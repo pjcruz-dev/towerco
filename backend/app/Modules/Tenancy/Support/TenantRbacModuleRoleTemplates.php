@@ -272,6 +272,12 @@ final class TenantRbacModuleRoleTemplates
                 'esitefolder:register:view',
                 'esitefolder:sites:view',
             ],
+            'esitefolder_contributor' => [
+                'dashboard:view',
+                'esitefolder:register:view',
+                'esitefolder:sites:view',
+                'esitefolder:sites:manage',
+            ],
             'esitefolder_manager' => [
                 'dashboard:view',
                 'esitefolder:register:view',

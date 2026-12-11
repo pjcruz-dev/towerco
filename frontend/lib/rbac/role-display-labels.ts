@@ -15,6 +15,9 @@ const ROLE_DISPLAY_LABELS: Record<string, string> = {
   dynamic_entities_admin: "Dynamic Entities admin",
   dynamic_entities_contributor: "Dynamic Entities contributor",
   dynamic_entities_viewer: "Dynamic Entities viewer",
+  esitefolder_viewer: "eSiteFolder viewer",
+  esitefolder_contributor: "eSiteFolder contributor",
+  esitefolder_manager: "eSiteFolder manager",
 };
 
 export function roleDisplayLabel(name: string): string {

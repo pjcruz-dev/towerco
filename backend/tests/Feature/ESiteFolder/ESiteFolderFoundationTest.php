@@ -238,6 +238,19 @@ final class ESiteFolderFoundationTest extends TestCase
         tenancy()->end();
     }
 
+    public function test_a_contributor_can_file_sites_and_cannot_verify(): void
+    {
+        tenancy()->initialize($this->testTenant);
+        app(TenantRbacBaselineService::class)->ensure();
+
+        $role = TenantRole::query()->where('name', 'esitefolder_contributor')->firstOrFail();
+        $names = $role->permissions()->pluck('name')->all();
+        $this->assertContains('esitefolder:sites:view', $names);
+        $this->assertContains('esitefolder:sites:manage', $names);
+        $this->assertNotContains('esitefolder:documents:verify', $names);
+        tenancy()->end();
+    }
+
     public function test_a_document_can_be_added_to_any_milestone_and_shows_on_the_site(): void
     {
         $created = $this->actingAsTenantAdmin()
