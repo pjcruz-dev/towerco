@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Documents\Services;
 
 use App\Modules\Documents\Models\ControlledDocument;
+use App\Modules\Documents\Models\ControlledDocumentRevision;
 use App\Modules\Documents\Support\ControlledDocumentStatus;
 use App\Modules\Documents\Support\ControlledDocumentSyncConfig;
 use App\Modules\EApproval\Models\EApprovalForm;
@@ -14,9 +15,11 @@ use App\Modules\EApproval\Services\EApprovalFileStorageService;
 use App\Modules\EApproval\Services\EApprovalSubmissionService;
 use App\Modules\EApproval\Support\EApprovalApprovalStatus;
 use App\Modules\EApproval\Support\EApprovalSubmissionStatus;
+use App\Modules\EApproval\Support\EApprovalUserListValueParser;
 use App\Modules\Identity\Models\TenantUser;
 use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -71,13 +74,11 @@ final class ControlledDocumentPendingImportService
                 'document_code' => [__('This document is obsolete.')],
             ]);
         }
-        if ($document instanceof ControlledDocument && $document->status === ControlledDocumentStatus::PENDING) {
-            return 'skipped';
-        }
 
         $values = $this->values($data, $sync, $approver, $form);
+        $registerFile = $file ?? $this->fileFromRegister($code);
         $counts = [];
-        if ($file instanceof UploadedFile) {
+        if ($registerFile instanceof UploadedFile) {
             $counts[$sync->attachmentField] = 1;
         }
 
@@ -88,15 +89,60 @@ final class ControlledDocumentPendingImportService
             null,
             (string) $approver->id,
             $counts,
+            $this->requestor($data, $actor),
         );
 
         $this->backdate($submission, $data);
 
-        if ($file instanceof UploadedFile) {
-            $this->files->store($submission, $file, $sync->attachmentField);
+        if ($registerFile instanceof UploadedFile) {
+            try {
+                $this->files->store($submission, $registerFile, $sync->attachmentField);
+            } finally {
+                if (! $file instanceof UploadedFile) {
+                    @unlink($registerFile->getPathname());
+                }
+            }
         }
 
         return $document instanceof ControlledDocument ? 'updated' : 'created';
+    }
+
+    private function fileFromRegister(string $code): ?UploadedFile
+    {
+        $document = ControlledDocument::query()->where('document_code', $code)->first();
+        if (! $document instanceof ControlledDocument) {
+            return null;
+        }
+
+        $revision = $document->revisions()->where('revision_number', (int) $document->current_revision)->first();
+        if (! $revision instanceof ControlledDocumentRevision || trim((string) $revision->stored_path) === '') {
+            $revision = $document->revisions()
+                ->whereNotNull('stored_path')
+                ->where('stored_path', '!=', '')
+                ->orderByDesc('revision_number')
+                ->first();
+        }
+        if (! $revision instanceof ControlledDocumentRevision) {
+            return null;
+        }
+
+        $path = trim((string) $revision->stored_path);
+        $disk = Storage::disk((string) config('toweros.tenant_files.disk', 'tenant_files'));
+        if ($path === '' || ! $disk->exists($path)) {
+            return null;
+        }
+
+        $name = trim((string) $revision->original_filename);
+        if ($name === '') {
+            $name = basename($path);
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'toweros-pending-');
+        if ($tmp === false) {
+            return null;
+        }
+        file_put_contents($tmp, $disk->get($path));
+
+        return new UploadedFile($tmp, $name, null, null, true);
     }
 
     /**
@@ -109,7 +155,10 @@ final class ControlledDocumentPendingImportService
         }
 
         $email = strtolower(trim((string) ($data['approver_email'] ?? '')));
-        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if ($email === '') {
+            return null;
+        }
+        if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return __('approver_email is required for a pending row.');
         }
 
@@ -138,6 +187,32 @@ final class ControlledDocumentPendingImportService
     public function isPending(array $data): bool
     {
         return strtolower(trim((string) ($data['status'] ?? ''))) === 'pending';
+    }
+
+    /**
+     * @param  array<string, string|null>  $data
+     */
+    /**
+     * @param  array<string, string|null>  $data
+     */
+    private function requestor(array $data, TenantUser $actor): TenantUser
+    {
+        $email = strtolower(trim((string) ($data['created_by_email'] ?? '')));
+        if ($email === '') {
+            return $actor;
+        }
+
+        $requestor = TenantUser::query()
+            ->whereRaw('LOWER(email) = ?', [$email])
+            ->where('is_active', true)
+            ->first();
+        if (! $requestor instanceof TenantUser) {
+            throw ValidationException::withMessages([
+                'created_by_email' => [__('No active user matches :email.', ['email' => $email])],
+            ]);
+        }
+
+        return $requestor;
     }
 
     /**
@@ -186,9 +261,18 @@ final class ControlledDocumentPendingImportService
         $this->put($values, $map['next_review_date'] ?? 'next_review_date', $data['next_review_date'] ?? null);
         $this->put($values, $map['change_summary'] ?? 'change_summary', $data['change_summary'] ?? null);
 
+        $approverId = (string) $approver->id;
         foreach ($form->workflowTemplate?->steps ?? [] as $step) {
-            if ((string) $step->approver_type === 'field' && trim((string) $step->approver_id) !== '') {
-                $values[(string) $step->approver_id] = (string) $approver->id;
+            $field = trim((string) $step->approver_id);
+            if ($field === '') {
+                continue;
+            }
+            $type = (string) $step->approver_type;
+            if ($type === 'field') {
+                $values[$field] = $approverId;
+            }
+            if (in_array($type, ['reviewer_list', 'user_list'], true)) {
+                $values[$field] = EApprovalUserListValueParser::encode([$approverId]);
             }
         }
 

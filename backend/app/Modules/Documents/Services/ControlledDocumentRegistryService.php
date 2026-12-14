@@ -1105,6 +1105,33 @@ final class ControlledDocumentRegistryService
             ];
         }
 
+        $pendingDocs = ControlledDocument::query()
+            ->where('status', ControlledDocumentStatus::PENDING)
+            ->get(['document_code', 'current_revision']);
+        $pendingCodes = $pendingDocs
+            ->map(static fn (ControlledDocument $document): string => (string) $document->document_code)
+            ->all();
+        if ($pendingCodes !== []) {
+            $revisions = $pendingDocs->mapWithKeys(
+                static fn (ControlledDocument $document): array => [(string) $document->document_code => (int) $document->current_revision],
+            );
+            $plain = EApprovalSubmission::query()
+                ->where('status', EApprovalSubmissionStatus::PENDING)
+                ->whereIn('document_no', $pendingCodes)
+                ->get(['id', 'document_no']);
+            foreach ($plain as $submission) {
+                $code = (string) $submission->document_no;
+                if (isset($index[$code])) {
+                    continue;
+                }
+                $index[$code] = [
+                    'submission_id' => (string) $submission->id,
+                    'document_no' => $code,
+                    'revision_number' => (int) ($revisions[$code] ?? 0),
+                ];
+            }
+        }
+
         return $index;
     }
 

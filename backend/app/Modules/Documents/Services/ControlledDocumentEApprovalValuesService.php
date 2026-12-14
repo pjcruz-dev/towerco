@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Documents\Services;
 
 use App\Modules\Documents\Models\ControlledDocument;
+use App\Modules\Documents\Support\ControlledDocumentStatus;
 use App\Modules\Documents\Support\ControlledDocumentSyncConfig;
 use App\Modules\EApproval\Models\EApprovalForm;
 use App\Modules\EApproval\Services\EApprovalDocumentSequenceService;
@@ -78,9 +79,12 @@ final class ControlledDocumentEApprovalValuesService
             ];
         }
 
-        if ($registryCode !== '' && ! ControlledDocument::query()->where('document_code', $registryCode)->exists()) {
-            // The sheet already named a code that is not on the register. Keep that
-            // code. Do not mint the next series number and do not turn it into a revision.
+        $existing = $registryCode !== ''
+            ? ControlledDocument::query()->where('document_code', $registryCode)->first()
+            : null;
+        if (! $existing instanceof ControlledDocument || (string) $existing->status === ControlledDocumentStatus::PENDING) {
+            // A code that is not on the register, or one still waiting for its first
+            // approval, keeps that code. Do not mint a series number or a revision number.
             $values = $this->applyAutoRevision($config, $values, $registryCode);
 
             return [

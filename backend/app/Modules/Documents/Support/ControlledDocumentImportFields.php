@@ -92,9 +92,9 @@ final class ControlledDocumentImportFields
     private static function aliases(): array
     {
         return [
-            'document_code' => ['document_code', 'code', 'document_no', 'doc_no'],
+            'document_code' => ['document_code', 'code', 'document_no', 'doc_no', 'doc_code'],
             'dcf_number' => ['dcf_number', 'dcf', 'dcf_no', 'dcf_num'],
-            'title' => ['title', 'document_title', 'name'],
+            'title' => ['title', 'document_title', 'document_name', 'name'],
             'document_type' => ['document_type', 'type'],
             'department' => ['department', 'dept'],
             'revision_number' => ['revision_number', 'revision', 'rev', 'rev_n', 'rev_no', 'revision_no', 'revision_n'],

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import { ESiteFolderRegisterDocumentSheet } from "@/components/esitefolder/esitefolder-register-document-sheet";
@@ -12,6 +13,7 @@ import { PageLoadingShell } from "@/components/ui/page-skeletons";
 import { getErrorMessage } from "@/lib/api/error";
 import { fetchESiteFolderRegister } from "@/lib/api/modules/esitefolder-api";
 import { ESITEFOLDER_MILESTONES, esitefolderMilestoneLabel } from "@/lib/esitefolder/milestones";
+import { cn } from "@/lib/utils";
 import { hasPermission, permissions } from "@/lib/rbac/permissions";
 import type { ESiteFolderRegisterItem } from "@/modules/esitefolder/types";
 import { useAuthStore } from "@/stores/auth-store";
@@ -33,8 +35,16 @@ export function ESiteFolderRegisterPageClient() {
     queryFn: fetchESiteFolderRegister,
   });
   const [draft, setDraft] = useState<{ milestone: number; item: ESiteFolderRegisterItem | null } | null>(null);
+  const [openMilestones, setOpenMilestones] = useState<number[]>(() => ESITEFOLDER_MILESTONES.map((milestone) => milestone.number));
 
   const items = query.data ?? [];
+  const allOpen = ESITEFOLDER_MILESTONES.every((milestone) => openMilestones.includes(milestone.number));
+
+  function toggleMilestone(number: number) {
+    setOpenMilestones((current) =>
+      current.includes(number) ? current.filter((value) => value !== number) : [...current, number],
+    );
+  }
 
   return (
     <PermissionGate requiredPermissions={[permissions.esitefolderSitesManage]}>
@@ -73,16 +83,45 @@ export function ESiteFolderRegisterPageClient() {
 
         {items.length > 0 ? (
           <div className="space-y-4">
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() =>
+                  setOpenMilestones(allOpen ? [] : ESITEFOLDER_MILESTONES.map((milestone) => milestone.number))
+                }
+              >
+                {allOpen ? "Collapse all" : "Expand all"}
+              </Button>
+            </div>
             {ESITEFOLDER_MILESTONES.map((milestone) => {
               const rows = items.filter((item) => item.milestone === milestone.number);
+              const open = openMilestones.includes(milestone.number);
+              const panelId = `esf-milestone-${milestone.number}`;
               return (
                 <section key={milestone.number} className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-                    <h2 className="text-base font-medium text-foreground">
-                      <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                        {String(milestone.number).padStart(2, "0")}
-                      </span>{" "}
-                      {esitefolderMilestoneLabel(milestone.number)}
+                  <div className={cn("flex flex-wrap items-center justify-between gap-3 px-4 py-3", open && "border-b border-border")}>
+                    <h2 className="min-w-0 flex-1 text-base font-medium text-foreground">
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 text-left"
+                        aria-expanded={open}
+                        aria-controls={panelId}
+                        onClick={() => toggleMilestone(milestone.number)}
+                      >
+                        <ChevronDown
+                          className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open ? "" : "-rotate-90")}
+                          aria-hidden
+                        />
+                        <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                          {String(milestone.number).padStart(2, "0")}
+                        </span>
+                        <span>{esitefolderMilestoneLabel(milestone.number)}</span>
+                        <span className="text-xs font-normal text-muted-foreground">
+                          {rows.length} {rows.length === 1 ? "document" : "documents"}
+                        </span>
+                      </button>
                     </h2>
                     {canManage ? (
                       <Button type="button" variant="outline" size="sm" onClick={() => setDraft({ milestone: milestone.number, item: null })}>
@@ -90,10 +129,11 @@ export function ESiteFolderRegisterPageClient() {
                       </Button>
                     ) : null}
                   </div>
-                  {rows.length === 0 ? (
-                    <p className="px-4 py-3 text-sm text-muted-foreground">No documents on this milestone.</p>
-                  ) : (
-                    <div className="overflow-x-auto">
+                  {open && rows.length === 0 ? (
+                    <p id={panelId} className="px-4 py-3 text-sm text-muted-foreground">No documents on this milestone.</p>
+                  ) : null}
+                  {open && rows.length > 0 ? (
+                    <div id={panelId} className="overflow-x-auto">
                       <table className="w-full min-w-[720px] text-left text-sm">
                         <thead>
                           <tr className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
@@ -125,7 +165,7 @@ export function ESiteFolderRegisterPageClient() {
                         </tbody>
                       </table>
                     </div>
-                  )}
+                  ) : null}
                 </section>
               );
             })}

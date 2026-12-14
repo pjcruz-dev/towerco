@@ -28,6 +28,7 @@ final class ControlledDocumentSyncService
         private readonly ControlledDocumentStorageService $storage,
         private readonly ControlledDocumentDcfNumberService $dcfNumbers,
         private readonly ControlledDocumentMasterLabel $labels,
+        private readonly ControlledDocumentSeriesOrderService $seriesOrder,
     ) {}
 
     public function syncApprovedSubmission(EApprovalSubmission $submission, ?TenantUser $actor = null): ?ControlledDocument
@@ -79,6 +80,8 @@ final class ControlledDocumentSyncService
             $documentCode,
             $actor,
         ): ControlledDocument {
+            $documentCode = $this->seriesOrder->claimFirstPublishedCode($documentCode, $submission, null, $actor);
+
             /** @var ControlledDocument|null $existing */
             $existing = ControlledDocument::query()
                 ->where('document_code', $documentCode)
@@ -249,11 +252,19 @@ final class ControlledDocumentSyncService
                     'created_by_id' => $authorId,
                 ]);
             } else {
+                $pendingCurrent = $existing->revisions()
+                    ->where('revision_number', (int) $existing->current_revision)
+                    ->first();
+                $attachExisting = $pendingCurrent instanceof ControlledDocumentRevision
+                    && $pendingCurrent->status === ControlledDocumentRevisionStatus::PENDING
+                    && ($pendingCurrent->e_approval_submission_id === null || $pendingCurrent->e_approval_submission_id === '');
                 $existing->fill([
                     'title' => $title,
                     'document_type' => $this->fieldValue($values, $config->fieldMap, 'document_type') ?: $existing->document_type,
                     'department' => $this->fieldValue($values, $config->fieldMap, 'department') ?: $existing->department,
-                    'current_revision' => $revisionNumber,
+                    'current_revision' => $attachExisting
+                        ? (int) $existing->current_revision
+                        : max((int) $existing->current_revision, $revisionNumber),
                     'effective_date' => $this->parseDate($this->fieldValue($values, $config->fieldMap, 'effective_date')) ?? $existing->effective_date,
                     'next_review_date' => $this->parseDate($this->fieldValue($values, $config->fieldMap, 'next_review_date')) ?? $existing->next_review_date,
                 ]);
@@ -264,8 +275,20 @@ final class ControlledDocumentSyncService
             if (! $revision instanceof ControlledDocumentRevision) {
                 $revision = $existing->revisions()->where('revision_number', $revisionNumber)->first();
             }
+            $current = $existing->revisions()->where('revision_number', (int) $existing->current_revision)->first();
+            if ($current instanceof ControlledDocumentRevision
+                && $current->status === ControlledDocumentRevisionStatus::PENDING
+                && ($current->e_approval_submission_id === null || $current->e_approval_submission_id === '')
+                && (! $revision instanceof ControlledDocumentRevision || $revision->e_approval_submission_id === null)) {
+                $revision = $current;
+            }
             if ($revision instanceof ControlledDocumentRevision && $revision->status !== ControlledDocumentRevisionStatus::PENDING) {
                 return $existing;
+            }
+
+            if ($revision instanceof ControlledDocumentRevision && ($revision->e_approval_submission_id === null || $revision->e_approval_submission_id === '')) {
+                $revision->e_approval_submission_id = $submission->id;
+                $revision->save();
             }
 
             if (! $revision instanceof ControlledDocumentRevision) {
@@ -359,6 +382,19 @@ final class ControlledDocumentSyncService
     }
 
     private function publishPending(
+        ControlledDocument $document,
+        ControlledDocumentRevision $revision,
+        EApprovalSubmission $submission,
+        ?TenantUser $actor,
+    ): ControlledDocument {
+        return DB::connection('tenant')->transaction(function () use ($document, $revision, $submission, $actor): ControlledDocument {
+            $this->seriesOrder->claimFirstPublishedCode((string) $document->document_code, $submission, $document, $actor);
+
+            return $this->writePublishedPending($document, $revision, $submission, $actor);
+        });
+    }
+
+    private function writePublishedPending(
         ControlledDocument $document,
         ControlledDocumentRevision $revision,
         EApprovalSubmission $submission,

@@ -203,7 +203,7 @@ final class ControlledDocumentImportService
             }
 
             try {
-                $outcome = $this->pending->isPending($data)
+                $outcome = $this->opensPendingRequest($data)
                     ? $this->pending->open($data, $actor, $file)
                     : $this->writeRow($data, $actor, $file);
             } catch (ValidationException $exception) {
@@ -315,7 +315,7 @@ final class ControlledDocumentImportService
             ]);
         }
 
-        $outcome = $this->pending->isPending($data)
+        $outcome = $this->opensPendingRequest($data)
             ? $this->pending->open($data, $actor, null)
             : $this->writeRow($data, $actor, null);
 
@@ -351,7 +351,9 @@ final class ControlledDocumentImportService
                 if (! $document instanceof ControlledDocument || ! $target instanceof ControlledDocumentRevision || ! $file instanceof UploadedFile || $targetHasFile) {
                     if ($document instanceof ControlledDocument) {
                         $statusChanged = $this->applyImportedDocumentStatus($document, $data);
-                        $this->supersedeRevisionsBelowCurrent($document);
+                        if ($this->resolveImportedDocumentStatus($data, $document) !== ControlledDocumentStatus::PENDING) {
+                            $this->supersedeRevisionsBelowCurrent($document);
+                        }
                         if ($statusChanged || $this->applyImportedDcf($document, $revisionNumber, $dcfNumber)) {
                             return 'updated';
                         }
@@ -406,17 +408,20 @@ final class ControlledDocumentImportService
             }
 
             $belowCurrent = $revisionNumber < (int) $document->current_revision;
+            $pendingHold = $documentStatus === ControlledDocumentStatus::PENDING;
             $revision = ControlledDocumentRevision::query()->create([
                 'id' => (string) Str::uuid(),
                 'controlled_document_id' => $document->id,
                 'revision_number' => $revisionNumber,
                 'change_summary' => $this->nullableString($data['change_summary'] ?? null),
-                'status' => $belowCurrent
-                    ? ControlledDocumentRevisionStatus::SUPERSEDED
-                    : ControlledDocumentRevisionStatus::PUBLISHED,
+                'status' => $pendingHold
+                    ? ControlledDocumentRevisionStatus::PENDING
+                    : ($belowCurrent
+                        ? ControlledDocumentRevisionStatus::SUPERSEDED
+                        : ControlledDocumentRevisionStatus::PUBLISHED),
                 'effective_date' => $effectiveDate,
-                'approved_at' => now(),
-                'approved_by_id' => $actor->id,
+                'approved_at' => $pendingHold ? null : now(),
+                'approved_by_id' => $pendingHold ? null : $actor->id,
                 'created_by_id' => $creator->id,
             ]);
 
@@ -430,7 +435,11 @@ final class ControlledDocumentImportService
             }
 
             $outcome = $document->wasRecentlyCreated ? 'created' : 'updated';
-            $this->supersedeRevisionsBelowCurrent($document);
+            if ($pendingHold) {
+                $this->holdPending($document);
+            } else {
+                $this->supersedeRevisionsBelowCurrent($document);
+            }
             $this->applyImportedDcf($document, $revisionNumber, $dcfNumber);
 
             return $outcome;
@@ -853,8 +862,55 @@ final class ControlledDocumentImportService
         if ($status === '' && (string) $existing?->status === 'superseded') {
             return ControlledDocumentStatus::OBSOLETE;
         }
+        if ($status === 'pending') {
+            if ($existing instanceof ControlledDocument
+                && $existing->revisions()->whereNotNull('e_approval_submission_id')->exists()) {
+                return (string) $existing->status;
+            }
+
+            return ControlledDocumentStatus::PENDING;
+        }
 
         return ControlledDocumentStatus::PUBLISHED;
+    }
+
+    /**
+     * @param  array<string, string|null>  $data
+     */
+    private function opensPendingRequest(array $data): bool
+    {
+        return $this->pending->isPending($data)
+            && trim((string) ($data['approver_email'] ?? '')) !== '';
+    }
+
+    /**
+     * A pending import row is not an approval. Clear the publish stamp on rows that never went through one.
+     */
+    private function holdPending(ControlledDocument $document): bool
+    {
+        if ($document->revisions()->whereNotNull('e_approval_submission_id')->exists()) {
+            return false;
+        }
+
+        $changed = (string) $document->status !== ControlledDocumentStatus::PENDING
+            || $document->published_at !== null;
+        $document->status = ControlledDocumentStatus::PENDING;
+        $document->published_at = null;
+        $document->save();
+
+        $cleared = $document->revisions()
+            ->where(function ($query): void {
+                $query->where('status', '!=', ControlledDocumentRevisionStatus::PENDING)
+                    ->orWhereNotNull('approved_at')
+                    ->orWhereNotNull('approved_by_id');
+            })
+            ->update([
+                'status' => ControlledDocumentRevisionStatus::PENDING,
+                'approved_at' => null,
+                'approved_by_id' => null,
+            ]);
+
+        return $changed || $cleared > 0;
     }
 
     /**
@@ -863,6 +919,9 @@ final class ControlledDocumentImportService
     private function applyImportedDocumentStatus(ControlledDocument $document, array $data): bool
     {
         $next = $this->resolveImportedDocumentStatus($data, $document);
+        if ($next === ControlledDocumentStatus::PENDING) {
+            return $this->holdPending($document);
+        }
         if ((string) $document->status === $next) {
             return false;
         }

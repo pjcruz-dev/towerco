@@ -15,6 +15,8 @@ use App\Modules\Documents\Services\ControlledDocumentPendingImportService;
 use App\Modules\Documents\Support\ControlledDocumentStatus;
 use App\Modules\EApproval\Models\EApprovalAttachment;
 use App\Modules\EApproval\Models\EApprovalForm;
+use App\Modules\EApproval\Models\EApprovalFormField;
+use App\Modules\EApproval\Models\EApprovalFormValue;
 use App\Modules\EApproval\Models\EApprovalRequestApproval;
 use App\Modules\EApproval\Models\EApprovalSubmission;
 use App\Modules\EApproval\Models\EApprovalWorkflowStep;
@@ -640,6 +642,12 @@ CSV;
             'password' => 'password',
             'is_active' => true,
         ]);
+        $author = TenantUser::query()->create([
+            'name' => 'Pending Author',
+            'email' => 'pending.author@test.localhost',
+            'password' => 'password',
+            'is_active' => true,
+        ]);
 
         $form = EApprovalForm::query()->create([
             'id' => (string) Str::uuid(),
@@ -706,6 +714,37 @@ CSV;
         $this->assertNotNull(
             EApprovalSubmission::query()->where('document_no', 'like', 'ATC-QMS-P-030-R%')->first(),
         );
+
+        $waiting = ControlledDocument::query()->create([
+            'id' => (string) Str::uuid(),
+            'document_code' => 'ATC-QMS-P-032',
+            'title' => 'Already pending',
+            'current_revision' => 1,
+            'status' => ControlledDocumentStatus::PENDING,
+        ]);
+        $waitingRevision = ControlledDocumentRevision::query()->create([
+            'id' => (string) Str::uuid(),
+            'controlled_document_id' => $waiting->id,
+            'revision_number' => 1,
+            'status' => 'pending',
+        ]);
+
+        $linked = $service->open([
+            'document_code' => 'ATC-QMS-P-032',
+            'title' => 'Already pending',
+            'status' => 'pending',
+            'approver_email' => 'pending.approver@test.localhost',
+            'created_by_email' => 'pending.author@test.localhost',
+            'revision_number' => '0',
+        ], $this->testTenantAdmin, null);
+
+        $this->assertSame('updated', $linked);
+        $waitingSubmission = EApprovalSubmission::query()->where('document_no', 'ATC-QMS-P-032')->first();
+        $this->assertNotNull($waitingSubmission);
+        $this->assertSame((string) $author->id, (string) $waitingSubmission->requestor_id);
+        $waitingRevision->refresh();
+        $this->assertSame((string) $waitingSubmission->id, (string) $waitingRevision->e_approval_submission_id);
+        $this->assertSame(1, (int) $waiting->fresh()?->current_revision);
 
         tenancy()->end();
     }
@@ -956,6 +995,153 @@ CSV;
                 ->exists(),
         );
         tenancy()->end();
+    }
+
+    public function test_later_pending_code_takes_the_first_open_number_when_published(): void
+    {
+        tenancy()->initialize($this->testTenant);
+        $form = $this->seriesForm();
+        $field = $this->seriesCodeField($form);
+
+        $older = $this->openSeriesSubmission($form, $field, 'ATC-BDD-P-001');
+        $newer = $this->openSeriesSubmission($form, $field, 'ATC-BDD-P-002');
+        ControlledDocument::query()->where('document_code', 'ATC-BDD-P-001')->update(['title' => 'Older procedure']);
+        ControlledDocument::query()->where('document_code', 'ATC-BDD-P-002')->update(['title' => 'Newer procedure']);
+
+        $newer->status = EApprovalSubmissionStatus::APPROVED;
+        $newer->save();
+        app(ControlledDocumentEApprovalHookService::class)
+            ->afterSubmissionMutation($newer->fresh(['form', 'values.field', 'attachments']), $this->testTenantAdmin);
+
+        $published = ControlledDocument::query()->where('title', 'Newer procedure')->first();
+        $waiting = ControlledDocument::query()->where('title', 'Older procedure')->first();
+        $this->assertNotNull($published);
+        $this->assertNotNull($waiting);
+        $this->assertSame('ATC-BDD-P-001', $published->document_code);
+        $this->assertSame(ControlledDocumentStatus::PUBLISHED, $published->status);
+        $this->assertSame('ATC-BDD-P-002', $waiting->document_code);
+        $this->assertSame(ControlledDocumentStatus::PENDING, $waiting->status);
+        $newer->refresh();
+        $older->refresh();
+        $this->assertSame('ATC-BDD-P-001', $newer->document_no);
+        $this->assertSame('ATC-BDD-P-002', $older->document_no);
+        $this->assertSame('ATC-BDD-P-001', EApprovalFormValue::query()->where('submission_id', $newer->id)->value('value'));
+        $this->assertSame('ATC-BDD-P-002', EApprovalFormValue::query()->where('submission_id', $older->id)->value('value'));
+        tenancy()->end();
+    }
+
+    public function test_pending_codes_below_the_one_published_each_move_up_one(): void
+    {
+        tenancy()->initialize($this->testTenant);
+        $form = $this->seriesForm();
+        $field = $this->seriesCodeField($form);
+
+        $first = $this->openSeriesSubmission($form, $field, 'ATC-BDD-P-001');
+        $second = $this->openSeriesSubmission($form, $field, 'ATC-BDD-P-002');
+        $third = $this->openSeriesSubmission($form, $field, 'ATC-BDD-P-003');
+        ControlledDocument::query()->where('document_code', 'ATC-BDD-P-001')->update(['title' => 'First waiting']);
+        ControlledDocument::query()->where('document_code', 'ATC-BDD-P-002')->update(['title' => 'Second waiting']);
+        ControlledDocument::query()->where('document_code', 'ATC-BDD-P-003')->update(['title' => 'Published first']);
+
+        $third->status = EApprovalSubmissionStatus::APPROVED;
+        $third->save();
+        app(ControlledDocumentEApprovalHookService::class)
+            ->afterSubmissionMutation($third->fresh(['form', 'values.field', 'attachments']), $this->testTenantAdmin);
+
+        $this->assertSame('ATC-BDD-P-001', ControlledDocument::query()->where('title', 'Published first')->value('document_code'));
+        $this->assertSame(ControlledDocumentStatus::PUBLISHED, ControlledDocument::query()->where('title', 'Published first')->value('status'));
+        $this->assertSame('ATC-BDD-P-002', ControlledDocument::query()->where('title', 'First waiting')->value('document_code'));
+        $this->assertSame(ControlledDocumentStatus::PENDING, ControlledDocument::query()->where('title', 'First waiting')->value('status'));
+        $this->assertSame('ATC-BDD-P-003', ControlledDocument::query()->where('title', 'Second waiting')->value('document_code'));
+        $first->refresh();
+        $second->refresh();
+        $third->refresh();
+        $this->assertSame('ATC-BDD-P-002', $first->document_no);
+        $this->assertSame('ATC-BDD-P-003', $second->document_no);
+        $this->assertSame('ATC-BDD-P-001', $third->document_no);
+        tenancy()->end();
+    }
+
+    public function test_a_published_lower_number_is_not_given_away(): void
+    {
+        tenancy()->initialize($this->testTenant);
+        $form = $this->seriesForm();
+        $field = $this->seriesCodeField($form);
+        ControlledDocument::query()->create([
+            'id' => (string) Str::uuid(),
+            'document_code' => 'ATC-BDD-P-001',
+            'title' => 'Already published',
+            'current_revision' => 0,
+            'status' => ControlledDocumentStatus::PUBLISHED,
+            'published_at' => now(),
+        ]);
+
+        $second = $this->openSeriesSubmission($form, $field, 'ATC-BDD-P-002');
+        $third = $this->openSeriesSubmission($form, $field, 'ATC-BDD-P-003');
+        ControlledDocument::query()->where('document_code', 'ATC-BDD-P-002')->update(['title' => 'Still waiting']);
+        ControlledDocument::query()->where('document_code', 'ATC-BDD-P-003')->update(['title' => 'Publishes next']);
+
+        $third->status = EApprovalSubmissionStatus::APPROVED;
+        $third->save();
+        app(ControlledDocumentEApprovalHookService::class)
+            ->afterSubmissionMutation($third->fresh(['form', 'values.field', 'attachments']), $this->testTenantAdmin);
+
+        $kept = ControlledDocument::query()->where('document_code', 'ATC-BDD-P-001')->first();
+        $this->assertNotNull($kept);
+        $this->assertSame('Already published', $kept->title);
+        $this->assertSame(ControlledDocumentStatus::PUBLISHED, $kept->status);
+        $this->assertSame('ATC-BDD-P-002', ControlledDocument::query()->where('title', 'Publishes next')->value('document_code'));
+        $this->assertSame('ATC-BDD-P-003', ControlledDocument::query()->where('title', 'Still waiting')->value('document_code'));
+        $second->refresh();
+        $third->refresh();
+        $this->assertSame('ATC-BDD-P-003', $second->document_no);
+        $this->assertSame('ATC-BDD-P-002', $third->document_no);
+        tenancy()->end();
+    }
+
+    private function seriesForm(): EApprovalForm
+    {
+        return EApprovalForm::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'ISO Approval',
+            'status' => 'published',
+            'metadata_json' => json_encode([
+                'controlledDocumentSync' => ['enabled' => true],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+    }
+
+    private function seriesCodeField(EApprovalForm $form): EApprovalFormField
+    {
+        return EApprovalFormField::query()->create([
+            'id' => (string) Str::uuid(),
+            'form_id' => $form->id,
+            'type' => 'text',
+            'name' => 'document_code',
+            'label' => 'Document code',
+        ]);
+    }
+
+    private function openSeriesSubmission(EApprovalForm $form, EApprovalFormField $field, string $code): EApprovalSubmission
+    {
+        $submission = EApprovalSubmission::query()->create([
+            'id' => (string) Str::uuid(),
+            'document_no' => $code,
+            'form_id' => $form->id,
+            'requestor_id' => $this->testTenantAdmin->id,
+            'status' => EApprovalSubmissionStatus::PENDING,
+            'current_step' => 1,
+        ]);
+        EApprovalFormValue::query()->create([
+            'id' => (string) Str::uuid(),
+            'submission_id' => $submission->id,
+            'field_id' => $field->id,
+            'value' => $code,
+        ]);
+        app(ControlledDocumentEApprovalHookService::class)
+            ->afterSubmissionOpened($submission->fresh(['form']), $this->testTenantAdmin);
+
+        return $submission->fresh();
     }
 
     private function createViewerUser(): TenantUser

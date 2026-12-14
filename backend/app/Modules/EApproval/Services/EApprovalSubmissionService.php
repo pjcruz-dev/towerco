@@ -207,6 +207,7 @@ final class EApprovalSubmissionService
         ?string $parentSubmissionId = null,
         ?string $forceCurrentApproverId = null,
         array $attachmentCountsByFieldName = [],
+        ?TenantUser $recordedRequestor = null,
     ): EApprovalSubmission {
         $values = $this->guardWritableValues($requestor, $values);
         $form = EApprovalForm::query()->with(['fields', 'workflowTemplate.steps'])->find($formId);
@@ -238,7 +239,9 @@ final class EApprovalSubmissionService
 
         $this->valuesValidator->validate($form, $values, true, $attachmentCountsByFieldName, [], $requestor);
 
-        return DB::connection('tenant')->transaction(function () use ($form, $values, $requestor, $parentId, $overspendWarning, $controlled, $forceCurrentApproverId) {
+        $owner = $recordedRequestor ?? $requestor;
+
+        return DB::connection('tenant')->transaction(function () use ($form, $values, $requestor, $owner, $parentId, $overspendWarning, $controlled, $forceCurrentApproverId) {
             $submissionId = (string) Str::uuid();
             $prepared = $this->workflowPreparer->prepare($form, $values, $submissionId, (string) $requestor->email);
             $documentNo = $controlled['document_no'];
@@ -247,7 +250,7 @@ final class EApprovalSubmissionService
                 'id' => $submissionId,
                 'document_no' => $documentNo,
                 'form_id' => $form->id,
-                'requestor_id' => $requestor->id,
+                'requestor_id' => $owner->id,
                 'parent_submission_id' => $parentId,
                 'status' => EApprovalSubmissionStatus::PENDING,
                 'current_step' => 1,

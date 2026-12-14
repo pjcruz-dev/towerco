@@ -7,11 +7,13 @@ namespace Tests\Feature\Documents;
 use App\Core\Http\Middleware\EnsureActiveSession;
 use App\Core\Http\Middleware\EnsureMfaVerified;
 use App\Modules\Documents\Models\ControlledDocument;
+use App\Modules\Documents\Models\ControlledDocumentRevision;
 use App\Modules\Documents\Services\ControlledDocumentDcfNumberService;
 use App\Modules\Identity\Models\TenantUser;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Support\Concerns\InteractsWithInMemoryTenantApi;
 use Tests\TestCase;
 use ZipArchive;
@@ -411,6 +413,84 @@ final class ControlledDocumentImportWizardTest extends TestCase
             (string) $owner->id,
             (string) ControlledDocument::query()->where('document_code', 'ATC-FAD-P-001')->value('created_by_id'),
         );
+        tenancy()->end();
+    }
+
+    public function test_import_pending_without_an_approver_stays_pending(): void
+    {
+        $csv = "document_code,title,status\nATC-PEND-P-001,Waiting policy,pending\n";
+
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->post('/api/v1/documents/controlled/import/run', [
+                'file' => UploadedFile::fake()->createWithContent('register.csv', $csv),
+                'column_map' => json_encode([
+                    'document_code' => 'document_code',
+                    'title' => 'title',
+                    'status' => 'status',
+                ]),
+                'available_paths' => json_encode([]),
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.created', 1)
+            ->assertJsonPath('data.errors', []);
+
+        tenancy()->initialize($this->testTenant);
+        $document = ControlledDocument::query()->where('document_code', 'ATC-PEND-P-001')->first();
+        $this->assertSame('pending', $document?->status);
+        $this->assertNull($document?->published_at);
+        $revision = ControlledDocumentRevision::query()->where('controlled_document_id', $document?->id)->first();
+        $this->assertSame('pending', $revision?->status);
+        $this->assertNull($revision?->approved_at);
+        $this->assertNull($revision?->approved_by_id);
+        tenancy()->end();
+    }
+
+    public function test_import_pending_clears_a_publish_stamp_that_never_went_through_approval(): void
+    {
+        tenancy()->initialize($this->testTenant);
+        $document = ControlledDocument::query()->create([
+            'id' => (string) Str::uuid(),
+            'document_code' => 'ATC-PEND-P-002',
+            'title' => 'Imported as approved',
+            'current_revision' => 0,
+            'status' => 'published',
+            'published_at' => now(),
+        ]);
+        ControlledDocumentRevision::query()->create([
+            'id' => (string) Str::uuid(),
+            'controlled_document_id' => $document->id,
+            'revision_number' => 0,
+            'status' => 'published',
+            'approved_at' => now(),
+            'approved_by_id' => $this->testTenantAdmin->id,
+        ]);
+        tenancy()->end();
+
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->post('/api/v1/documents/controlled/import/run', [
+                'file' => UploadedFile::fake()->createWithContent(
+                    'register.csv',
+                    "document_code,title,status\nATC-PEND-P-002,Imported as approved,pending\n",
+                ),
+                'column_map' => json_encode([
+                    'document_code' => 'document_code',
+                    'title' => 'title',
+                    'status' => 'status',
+                ]),
+                'available_paths' => json_encode([]),
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.errors', []);
+
+        tenancy()->initialize($this->testTenant);
+        $document->refresh();
+        $this->assertSame('pending', $document->status);
+        $this->assertNull($document->published_at);
+        $revision = ControlledDocumentRevision::query()->where('controlled_document_id', $document->id)->first();
+        $this->assertSame('pending', $revision?->status);
+        $this->assertNull($revision?->approved_at);
         tenancy()->end();
     }
 }

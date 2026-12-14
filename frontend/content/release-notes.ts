@@ -15,26 +15,22 @@ export const PRODUCT_RELEASE_SEEN_KEY = "product-release.seen";
 
 /** Shipped with the app. A published tenant note replaces this until the version changes. */
 export const bundledRelease: ProductRelease = {
-  version: "v1.0.16",
-  title: "Live form apps, register corrections, and eSiteFolder",
+  version: "v1.0.17",
+  title: "Site updates, document numbers, and eSiteFolder export",
   summary:
-    "A published form can go live as its own sidebar. Document-control admins can correct a register row in place. eSiteFolder is ready for site milestone files. Existing records stay in place.",
+    "Importing a site that already exists updates it by Site ID. A published document takes the first open number in its series. All sites export again, and each document milestone can be collapsed. Existing records stay in place.",
   sections: [
     {
-      heading: "Forms that go live",
-      body: "On a published form, Go live adds it to the sidebar with Overview, Submissions, Approvals, and Reports. Stop live takes that sidebar entry down. The requests already filed stay.",
+      heading: "Site import",
+      body: "Site ID is the key. A Site ID already in the directory is updated. A new Site ID is added. A blank cell on an existing site keeps the current value. Filed documents stay on the site.",
     },
     {
-      heading: "Document register",
-      body: "A document-control admin can open a controlled document and correct the title, department, document type, effective date, or next review date. The file, document code, and revision history stay as they are.",
+      heading: "Document numbers",
+      body: "When a later number in a series is published while an earlier number is still pending, the published document takes the open number and the pending document moves up. Approved documents stay on their codes.",
     },
     {
       heading: "eSiteFolder",
-      body: "The site register tracks the seven project milestones, site files, batches, and verification. It appears for people who have eSiteFolder access.",
-    },
-    {
-      heading: "Exports",
-      body: "List exports download as Excel workbooks, with a header row you can read in Excel.",
+      body: "Export all sites downloads as CSV or Excel again. A file link in that sheet opens the PDF. On Documents, each milestone collapses so the register is easier to scan. A new document code is added from Documents.",
     },
   ],
 };
