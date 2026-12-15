@@ -210,7 +210,7 @@ final class ESiteFolderUploadService extends AbstractDomainService
         $matchedSiteIds = [];
         $parsed = [];
         foreach ($names as $name) {
-            $parts = ESiteFolderFileRules::parseDisplayName($name);
+            $parts = ESiteFolderFileRules::parseUploadName($name);
             $site = null;
             $siteReason = null;
             if ($parts !== null) {
@@ -261,7 +261,7 @@ final class ESiteFolderUploadService extends AbstractDomainService
         $blank = [
             'name' => $row['name'],
             'ready' => false,
-            'reason' => 'The file name must be SITEID_D08_YYYYMMDD_v01.pdf.',
+            'reason' => 'Name the PDF SITEID_D08.pdf or SITEID_D08_X-X-X.pdf. It is stored as SITEID_D08_YYYYMMDD_v01.pdf.',
             'site_id' => null,
             'anchor_site_id' => null,
             'code' => null,

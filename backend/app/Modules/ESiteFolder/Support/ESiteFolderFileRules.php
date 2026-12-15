@@ -53,6 +53,53 @@ final class ESiteFolderFileRules
         ];
     }
 
+    /**
+     * Bulk upload reads the site id and the document code, then ignores the rest of the name.
+     * SITEID_D08.pdf, SITEID_D08_X-X-X.pdf, and SITEID_D08_YYYYMMDD_v01.pdf all match D08.
+     * A sub-code stays on the code: SITEID_D26-TITLE_X-X-X.pdf.
+     *
+     * @return array{anchor: string, code: string, sub_code: ?string, date: string, version: int}|null
+     */
+    public static function parseUploadName(string $name): ?array
+    {
+        $base = basename(str_replace('\\', '/', trim($name)));
+        if (preg_match('/^(.+)\.pdf$/i', $base, $file) !== 1) {
+            return null;
+        }
+
+        $parts = explode('_', (string) $file[1]);
+        $codeIndex = null;
+        $code = null;
+        $subCode = null;
+        foreach ($parts as $index => $part) {
+            if ($index === 0 || preg_match('/^(D\d{2}|E\d{2})(?:-([A-Za-z0-9][A-Za-z0-9-]{0,31}))?$/i', $part, $match) !== 1) {
+                continue;
+            }
+
+            $codeIndex = $index;
+            $code = strtoupper((string) $match[1]);
+            $subCode = isset($match[2]) && $match[2] !== '' ? strtoupper((string) $match[2]) : null;
+            break;
+        }
+
+        if ($codeIndex === null || $code === null) {
+            return null;
+        }
+
+        $anchor = implode('_', array_slice($parts, 0, $codeIndex));
+        if ($anchor === '' || preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/', $anchor) !== 1) {
+            return null;
+        }
+
+        return [
+            'anchor' => $anchor,
+            'code' => $code,
+            'sub_code' => $subCode,
+            'date' => '',
+            'version' => 0,
+        ];
+    }
+
     public static function displayName(string $key, string $code, ?string $subCode, int $version, string $date): string
     {
         $tag = $subCode !== null && $subCode !== '' ? '-'.$subCode : '';

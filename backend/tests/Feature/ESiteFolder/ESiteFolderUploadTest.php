@@ -68,6 +68,49 @@ final class ESiteFolderUploadTest extends TestCase
             ->assertUnauthorized();
     }
 
+    public function test_upload_plan_accepts_a_site_and_code_without_a_date(): void
+    {
+        $created = $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())->postJson('/api/v1/esitefolder/sites', [
+            'anchor_site_id' => 'M1053',
+            'region' => 'NCR',
+            'mno' => 'GLOBE',
+        ]);
+        $created->assertCreated();
+        $siteId = (string) $created->json('data.id');
+
+        $plan = $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/uploads/plan', [
+                'files' => [
+                    ['name' => 'M1053_D08_X-X-X.pdf'],
+                    ['name' => 'M1053_D08.pdf'],
+                    ['name' => 'M1053_D09_20261210_v01.pdf'],
+                    ['name' => 'M1053_D26-TITLE_X-X-X.pdf'],
+                    ['name' => 'M1053_D26.pdf'],
+                    ['name' => 'checklist.pdf'],
+                ],
+            ]);
+
+        $plan->assertOk()
+            ->assertJsonPath('data.0.ready', true)
+            ->assertJsonPath('data.0.site_id', $siteId)
+            ->assertJsonPath('data.0.code', 'D08')
+            ->assertJsonPath('data.0.sub_code', null)
+            ->assertJsonPath('data.1.ready', false)
+            ->assertJsonPath('data.1.reason', 'Another file in this drop uses the same site and document.')
+            ->assertJsonPath('data.2.ready', true)
+            ->assertJsonPath('data.2.code', 'D09')
+            ->assertJsonPath('data.3.ready', true)
+            ->assertJsonPath('data.3.code', 'D26')
+            ->assertJsonPath('data.3.sub_code', 'TITLE')
+            ->assertJsonPath('data.4.ready', false)
+            ->assertJsonPath('data.4.reason', 'This document needs a sub-code in the file name.')
+            ->assertJsonPath('data.5.reason', 'Name the PDF SITEID_D08.pdf or SITEID_D08_X-X-X.pdf. It is stored as SITEID_D08_YYYYMMDD_v01.pdf.');
+
+        $this->storePdf($siteId, null, 'D08', null, $this->pdf)
+            ->assertCreated()
+            ->assertJsonPath('data.display_name', 'M1053_D08_'.now()->format('Ymd').'_v01.pdf');
+    }
+
     public function test_a_pdf_is_versioned_on_the_esitefolder_disk_and_a_batch_file_stays_off_the_site(): void
     {
         $this->assertSame('local', config('filesystems.disks.esitefolder_general.driver'));

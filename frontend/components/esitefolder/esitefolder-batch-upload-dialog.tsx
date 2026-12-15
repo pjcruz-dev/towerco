@@ -198,9 +198,12 @@ export function ESiteFolderBatchUploadDialog({
           {step === "upload" ? (
             <>
               <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
-                Step 1: Name each PDF <span className="font-medium text-foreground">SITE-01_D08_20261210_v01.pdf</span>.
-                SITE-01 is the anchor site ID. D08 is the document code. The register already places D08 in milestone 02,
-                so the file is filed there. A PDF named only checklist.pdf is left out, because it has no code.
+                Step 1: Name each PDF <span className="font-medium text-foreground">SITE-01_D08.pdf</span> or{" "}
+                <span className="font-medium text-foreground">SITE-01_D08_X-X-X.pdf</span>.
+                SITE-01 is the anchor site ID. D08 is the document code. Anything after the code is ignored.
+                The stored file is named <span className="font-medium text-foreground">SITE-01_D08_YYYYMMDD_v01.pdf</span>.
+                The register already places D08 in milestone 02, so the file is filed there.
+                A document with a sub-code is named SITE-01_D26-TITLE.pdf or SITE-01_D26-TITLE_X-X-X.pdf.
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-muted-foreground" htmlFor="esf-upload-milestone">
