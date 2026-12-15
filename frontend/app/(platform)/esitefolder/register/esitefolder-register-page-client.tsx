@@ -24,6 +24,20 @@ function libraryLabel(library: ESiteFolderRegisterItem["library"]): string {
   return "General";
 }
 
+function subCodeLabel(raw: string): string {
+  return raw
+    .split(/[;,]/)
+    .map((part) => part.trim())
+    .filter((part) => part !== "")
+    .map((part) => {
+      const proposed = /^proposed:\s*/i.test(part);
+      const tag = part.replace(/^proposed:\s*/i, "").trim().toUpperCase();
+      return proposed ? `${tag} (proposed)` : tag;
+    })
+    .filter((tag) => tag !== "" && tag !== "(proposed)")
+    .join(", ");
+}
+
 export function ESiteFolderRegisterPageClient() {
   const queryClient = useQueryClient();
   const user = useAuthStore((state) => state.user);
@@ -149,7 +163,12 @@ export function ESiteFolderRegisterPageClient() {
                           {rows.map((item) => (
                             <tr key={item.id} className="border-b border-border last:border-0 hover:bg-muted/30">
                               <td className="px-4 py-2.5 font-mono text-xs font-medium text-foreground">{item.code}</td>
-                              <td className="px-4 py-2.5 text-foreground">{item.name}</td>
+                              <td className="px-4 py-2.5 text-foreground">
+                                <div>{item.name}</div>
+                                {item.sub_codes ? (
+                                  <p className="mt-0.5 text-xs text-muted-foreground">{subCodeLabel(item.sub_codes)}</p>
+                                ) : null}
+                              </td>
                               <td className="px-4 py-2.5 text-foreground">{item.gate}</td>
                               <td className="px-4 py-2.5 text-muted-foreground">{item.applies_to}</td>
                               <td className="px-4 py-2.5 text-muted-foreground">{libraryLabel(item.library)}</td>

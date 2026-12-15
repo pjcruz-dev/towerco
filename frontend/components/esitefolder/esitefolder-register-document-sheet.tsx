@@ -27,6 +27,13 @@ const LIBRARIES: { value: ESiteFolderRegisterItem["library"]; label: string }[] 
   { value: "restricted_recommended", label: "Restricted (recommended)" },
 ];
 
+type SubCodeDraft = {
+  key: string;
+  from: string | null;
+  tag: string;
+  proposed: boolean;
+};
+
 type Draft = {
   code: string;
   name: string;
@@ -34,7 +41,22 @@ type Draft = {
   milestone: number;
   applies_to: string;
   library: ESiteFolderRegisterItem["library"];
+  subCodes: SubCodeDraft[];
 };
+
+function subCodeDrafts(raw: string | null): SubCodeDraft[] {
+  if (!raw) return [];
+  return raw
+    .split(/[;,]/)
+    .map((part) => part.trim())
+    .filter((part) => part !== "")
+    .map((part) => {
+      const proposed = /^proposed:\s*/i.test(part);
+      const tag = part.replace(/^proposed:\s*/i, "").trim().toUpperCase();
+      return { key: tag, from: tag, tag, proposed };
+    })
+    .filter((row) => row.tag !== "");
+}
 
 function draftFrom(milestone: number, item: ESiteFolderRegisterItem | null): Draft {
   if (item) {
@@ -45,6 +67,7 @@ function draftFrom(milestone: number, item: ESiteFolderRegisterItem | null): Dra
       milestone: item.milestone,
       applies_to: item.applies_to,
       library: item.library,
+      subCodes: subCodeDrafts(item.sub_codes),
     };
   }
   return {
@@ -54,6 +77,7 @@ function draftFrom(milestone: number, item: ESiteFolderRegisterItem | null): Dra
     milestone,
     applies_to: defaultRegisterRequirement(milestone),
     library: "general",
+    subCodes: [],
   };
 }
 
@@ -91,6 +115,13 @@ export function ESiteFolderRegisterDocumentSheet({
       milestone: draft.milestone,
       applies_to: draft.applies_to.trim(),
       library: draft.library,
+      sub_codes: draft.subCodes
+        .map((row) => ({
+          tag: row.tag.trim(),
+          proposed: row.proposed,
+          from: row.from,
+        }))
+        .filter((row) => row.tag !== ""),
     };
     setBusy(true);
     setError(null);
@@ -120,7 +151,7 @@ export function ESiteFolderRegisterDocumentSheet({
         <SheetHeader className="pr-12">
           <SheetTitle>{item ? `Edit ${item.code}` : "Add document"}</SheetTitle>
           <SheetDescription>
-            The code, gate, and requirement are saved on the milestone. The site page and the overview pick it up on the next load.
+            The code, gate, requirement, and sub-codes are saved on the milestone. The site page and the overview pick them up on the next load.
           </SheetDescription>
         </SheetHeader>
         <form className="flex flex-col gap-4 px-4 pb-4" onSubmit={(event) => void onSubmit(event)} noValidate>
@@ -208,6 +239,93 @@ export function ESiteFolderRegisterDocumentSheet({
               ))}
             </select>
           </Field>
+          <div className="grid gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <Label id="esf-doc-subcodes-label">Sub-codes</Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  setDraft((current) => ({
+                    ...current,
+                    subCodes: [
+                      ...current.subCodes,
+                      { key: `new-${current.subCodes.length}-${Date.now()}`, from: null, tag: "", proposed: false },
+                    ],
+                  }))
+                }
+              >
+                Add sub-code
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              A renamed sub-code updates files already stored under the old tag. Removing a sub-code leaves those files on the site.
+            </p>
+            {draft.subCodes.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No sub-codes. Uploads for this document do not ask for one.</p>
+            ) : (
+              <ul className="grid gap-2" aria-labelledby="esf-doc-subcodes-label">
+                {draft.subCodes.map((row) => (
+                  <li key={row.key} className="grid gap-2 rounded-md border border-border p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+                    <input
+                      className={fieldControlClassName}
+                      value={row.tag}
+                      disabled={busy}
+                      autoComplete="off"
+                      aria-label={row.from ? `Sub-code ${row.from}` : "New sub-code"}
+                      placeholder="PLAN"
+                      onChange={(event) =>
+                        setDraft((current) => ({
+                          ...current,
+                          subCodes: current.subCodes.map((entry) =>
+                            entry.key === row.key ? { ...entry, tag: event.target.value.toUpperCase() } : entry,
+                          ),
+                        }))
+                      }
+                    />
+                    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={row.proposed}
+                        disabled={busy}
+                        onChange={(event) =>
+                          setDraft((current) => ({
+                            ...current,
+                            subCodes: current.subCodes.map((entry) =>
+                              entry.key === row.key ? { ...entry, proposed: event.target.checked } : entry,
+                            ),
+                          }))
+                        }
+                      />
+                      Proposed
+                    </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      aria-label={row.tag.trim() === "" ? "Remove sub-code" : `Remove ${row.tag.trim()}`}
+                      onClick={() =>
+                        setDraft((current) => ({
+                          ...current,
+                          subCodes: current.subCodes.filter((entry) => entry.key !== row.key),
+                        }))
+                      }
+                    >
+                      Remove
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {fieldErrors.sub_codes ? (
+              <p className="text-sm text-destructive" role="alert">
+                {fieldErrors.sub_codes}
+              </p>
+            ) : null}
+          </div>
           {error ? (
             <p className="text-sm text-destructive" role="alert">
               {error}

@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Modules\ESiteFolder\Services;
 
 use App\Core\Services\AbstractDomainService;
+use App\Modules\ESiteFolder\Models\ESiteFolderFile;
 use App\Modules\ESiteFolder\Models\ESiteFolderRegisterItem;
 use App\Modules\ESiteFolder\Models\ESiteFolderSetting;
 use App\Modules\ESiteFolder\Models\ESiteFolderSite;
 use App\Modules\ESiteFolder\Models\ESiteFolderSiteRequirement;
+use App\Modules\ESiteFolder\Models\ESiteFolderUploadIntent;
+use App\Modules\ESiteFolder\Support\ESiteFolderFileRules;
 use App\Modules\ESiteFolder\Support\ESiteFolderRegisterCatalog;
 use App\Modules\Workspace\Services\TenantActivityLogger;
 use App\Modules\Workspace\Support\WorkspaceAuditTaxonomy;
@@ -267,6 +270,10 @@ final class ESiteFolderRegisterService extends AbstractDomainService
             'library' => ['required', 'string', Rule::in(['general', 'restricted', 'restricted_recommended'])],
             'uploaded_by_role' => ['sometimes', 'nullable', 'string', 'max:64'],
             'verified_by_role' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'sub_codes' => ['sometimes', 'array', 'max:40'],
+            'sub_codes.*.tag' => ['required', 'string', 'max:32'],
+            'sub_codes.*.proposed' => ['sometimes', 'boolean'],
+            'sub_codes.*.from' => ['sometimes', 'nullable', 'string', 'max:32'],
         ];
         if ($withCode) {
             $rules = ['code' => ['required', 'string', 'max:16'], ...$rules];
@@ -290,6 +297,9 @@ final class ESiteFolderRegisterService extends AbstractDomainService
 
             $milestone = (int) $input['milestone'];
             $scope = $this->scopeFor($milestone);
+            $subCodes = array_key_exists('sub_codes', $input)
+                ? $this->normalizeSubCodes(is_array($input['sub_codes']) ? $input['sub_codes'] : [])
+                : [];
             try {
                 $item = ESiteFolderRegisterItem::query()->create([
                     'code' => $code,
@@ -301,8 +311,8 @@ final class ESiteFolderRegisterService extends AbstractDomainService
                     'uploaded_by_role' => $this->optionalText($input['uploaded_by_role'] ?? null) ?? 'PMO',
                     'verified_by_role' => $this->optionalText($input['verified_by_role'] ?? null) ?? 'PMO Head',
                     'library' => (string) $input['library'],
-                    'sub_codes' => null,
-                    'subcodes_proposed' => false,
+                    'sub_codes' => ESiteFolderFileRules::formatSubCodes($subCodes),
+                    'subcodes_proposed' => $this->anyProposed($subCodes),
                     'wbs' => $code,
                     'notes' => null,
                     'file_name_rule' => $this->fileNameRule($scope, $code),
@@ -358,6 +368,13 @@ final class ESiteFolderRegisterService extends AbstractDomainService
             if ((int) $before['milestone'] !== $milestone) {
                 $item->sort_order = $this->nextSortOrder($milestone);
             }
+            $renamed = 0;
+            if (array_key_exists('sub_codes', $input)) {
+                $subCodes = $this->normalizeSubCodes(is_array($input['sub_codes']) ? $input['sub_codes'] : []);
+                $renamed = $this->renameSubCodes($item, $subCodes);
+                $item->sub_codes = ESiteFolderFileRules::formatSubCodes($subCodes);
+                $item->subcodes_proposed = $this->anyProposed($subCodes);
+            }
             $item->save();
             $opened = $this->openOnSites($item);
             $this->audit->record(
@@ -368,13 +385,159 @@ final class ESiteFolderRegisterService extends AbstractDomainService
                 entityId: (string) $item->id,
                 entityLabel: $item->code,
                 actor: $actor,
-                metadata: ['before' => $before, 'after' => $this->present($item), 'sites_opened' => $opened],
+                metadata: [
+                    'before' => $before,
+                    'after' => $this->present($item),
+                    'sites_opened' => $opened,
+                    'files_renamed' => $renamed,
+                ],
                 category: WorkspaceAuditTaxonomy::CATEGORY_DATA_CHANGE,
                 severity: WorkspaceAuditTaxonomy::SEVERITY_LOW,
             );
 
             return $item->fresh() ?? $item;
         });
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array{tag: string, proposed: bool, from: ?string}>
+     */
+    private function normalizeSubCodes(array $rows): array
+    {
+        $normalized = [];
+        $seen = [];
+        $seenFrom = [];
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                throw ValidationException::withMessages([
+                    'sub_codes' => 'Each sub-code needs a name.',
+                ]);
+            }
+
+            $tag = strtoupper(trim((string) ($row['tag'] ?? '')));
+            if ($tag === '') {
+                throw ValidationException::withMessages([
+                    'sub_codes' => 'Each sub-code needs a name.',
+                ]);
+            }
+            if (preg_match('/^[A-Z0-9][A-Z0-9-]{0,31}$/', $tag) !== 1) {
+                throw ValidationException::withMessages([
+                    'sub_codes' => $tag.' is not a valid sub-code. Use letters, numbers, and hyphens.',
+                ]);
+            }
+            if (isset($seen[$tag])) {
+                throw ValidationException::withMessages([
+                    'sub_codes' => $tag.' is already on this document.',
+                ]);
+            }
+            $seen[$tag] = true;
+
+            $from = strtoupper(trim((string) ($row['from'] ?? '')));
+            $from = $from === '' ? null : $from;
+            if ($from !== null) {
+                if (isset($seenFrom[$from])) {
+                    throw ValidationException::withMessages([
+                        'sub_codes' => $from.' is renamed more than once.',
+                    ]);
+                }
+                $seenFrom[$from] = true;
+            }
+
+            $normalized[] = [
+                'tag' => $tag,
+                'proposed' => filter_var($row['proposed'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'from' => $from,
+            ];
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * @param  list<array{tag: string, proposed: bool, from: ?string}>  $rows
+     */
+    private function anyProposed(array $rows): bool
+    {
+        foreach ($rows as $row) {
+            if ($row['proposed']) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param  list<array{tag: string, proposed: bool, from: ?string}>  $rows
+     */
+    private function renameSubCodes(ESiteFolderRegisterItem $item, array $rows): int
+    {
+        $previous = array_fill_keys(ESiteFolderFileRules::tags($item->sub_codes), true);
+        $renamed = 0;
+        foreach ($rows as $row) {
+            $from = $row['from'];
+            if ($from === null || $from === $row['tag']) {
+                continue;
+            }
+            if (! isset($previous[$from])) {
+                throw ValidationException::withMessages([
+                    'sub_codes' => $from.' is not a sub-code on this document.',
+                ]);
+            }
+
+            $taken = ESiteFolderFile::query()
+                ->where('register_code', $item->code)
+                ->whereRaw('UPPER(sub_code) = ?', [$row['tag']])
+                ->exists();
+            if ($taken) {
+                throw ValidationException::withMessages([
+                    'sub_codes' => $row['tag'].' already has files. Choose a sub-code that is not in use.',
+                ]);
+            }
+
+            $renamed += $this->rewriteSubCode($item, $from, $row['tag']);
+        }
+
+        return $renamed;
+    }
+
+    private function rewriteSubCode(ESiteFolderRegisterItem $item, string $from, string $to): int
+    {
+        $count = 0;
+        $files = ESiteFolderFile::query()
+            ->where('register_code', $item->code)
+            ->whereRaw('UPPER(sub_code) = ?', [$from])
+            ->get();
+        foreach ($files as $file) {
+            $file->sub_code = $to;
+            $file->display_name = ESiteFolderFileRules::renameDisplayName(
+                (string) $file->display_name,
+                (string) $item->code,
+                $from,
+                $to,
+            );
+            $file->save();
+            $count++;
+        }
+
+        $intents = ESiteFolderUploadIntent::query()
+            ->where('register_code', $item->code)
+            ->whereNull('consumed_at')
+            ->whereRaw('UPPER(sub_code) = ?', [$from])
+            ->get();
+        foreach ($intents as $intent) {
+            $intent->sub_code = $to;
+            $intent->display_name = ESiteFolderFileRules::renameDisplayName(
+                (string) $intent->display_name,
+                (string) $item->code,
+                $from,
+                $to,
+            );
+            $intent->save();
+        }
+
+        return $count;
     }
 
     private function openOnSites(ESiteFolderRegisterItem $item): int

@@ -23,6 +23,12 @@ export async function fetchESiteFolderFoundation(): Promise<ESiteFolderFoundatio
   return response.data.data;
 }
 
+export type ESiteFolderRegisterSubCodeInput = {
+  tag: string;
+  proposed?: boolean;
+  from?: string | null;
+};
+
 export type ESiteFolderRegisterInput = {
   code?: string;
   name: string;
@@ -32,6 +38,7 @@ export type ESiteFolderRegisterInput = {
   library: ESiteFolderRegisterItem["library"];
   uploaded_by_role?: string | null;
   verified_by_role?: string | null;
+  sub_codes?: ESiteFolderRegisterSubCodeInput[];
 };
 
 export async function fetchESiteFolderRegister(): Promise<ESiteFolderRegisterItem[]> {

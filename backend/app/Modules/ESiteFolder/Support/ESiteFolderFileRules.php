@@ -30,6 +30,68 @@ final class ESiteFolderFileRules
     }
 
     /**
+     * @return list<array{tag: string, proposed: bool}>
+     */
+    public static function subCodeList(?string $subCodes): array
+    {
+        if ($subCodes === null || trim($subCodes) === '') {
+            return [];
+        }
+
+        $chunks = preg_split('/[;,]/', $subCodes) ?: [];
+        $items = [];
+        foreach ($chunks as $chunk) {
+            $raw = trim((string) $chunk);
+            if ($raw === '') {
+                continue;
+            }
+            $proposed = preg_match('/^proposed:\s*/i', $raw) === 1;
+            $tag = trim((string) preg_replace('/^proposed:\s*/i', '', $raw));
+            if ($tag === '' || preg_match('/^[A-Za-z0-9][A-Za-z0-9-]{0,31}$/', $tag) !== 1) {
+                continue;
+            }
+            $tag = strtoupper($tag);
+            $items[$tag] = ['tag' => $tag, 'proposed' => $proposed];
+        }
+
+        return array_values($items);
+    }
+
+    /**
+     * @param  list<array{tag: string, proposed: bool}>  $items
+     */
+    public static function formatSubCodes(array $items): ?string
+    {
+        if ($items === []) {
+            return null;
+        }
+
+        $parts = [];
+        foreach ($items as $item) {
+            $parts[] = $item['proposed'] ? 'proposed: '.$item['tag'] : $item['tag'];
+        }
+
+        return implode(', ', $parts);
+    }
+
+    public static function renameDisplayName(string $displayName, string $code, string $from, string $to): string
+    {
+        $parsed = self::parseDisplayName($displayName);
+        if (
+            $parsed !== null
+            && $parsed['code'] === strtoupper($code)
+            && strtoupper((string) $parsed['sub_code']) === strtoupper($from)
+        ) {
+            return self::displayName($parsed['anchor'], $parsed['code'], strtoupper($to), $parsed['version'], $parsed['date']);
+        }
+
+        $pattern = '/_'.preg_quote(strtoupper($code), '/').'-'.preg_quote(strtoupper($from), '/').'_/i';
+        $replaced = preg_replace($pattern, '_'.strtoupper($code).'-'.strtoupper($to).'_', $displayName, 1);
+
+        return is_string($replaced) ? $replaced : $displayName;
+    }
+
+    /**
      * @return array{anchor: string, code: string, sub_code: ?string, date: string, version: int}|null
      */
     public static function parseDisplayName(string $name): ?array
