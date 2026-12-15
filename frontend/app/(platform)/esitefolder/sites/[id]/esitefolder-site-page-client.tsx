@@ -117,6 +117,40 @@ function canUpload(document: ESiteFolderWorkspaceDocument): boolean {
   return shown === "pending_upload" || shown === "uploaded";
 }
 
+function fileGroups(document: ESiteFolderWorkspaceDocument): { subCode: string | null; files: ESiteFolderStoredFile[] }[] {
+  const files = [document.latest_file, ...(document.previous_files ?? [])].filter(
+    (file): file is ESiteFolderStoredFile => file != null,
+  );
+  if (files.length === 0) {
+    return [];
+  }
+
+  const order = subcodeOptions(document.sub_codes).map((option) => option.tag);
+  const buckets = new Map<string, ESiteFolderStoredFile[]>();
+  for (const file of files) {
+    const key = (file.sub_code ?? "").trim().toUpperCase();
+    const list = buckets.get(key) ?? [];
+    list.push(file);
+    buckets.set(key, list);
+  }
+
+  return [...buckets.keys()]
+    .sort((left, right) => {
+      if (left === "") return 1;
+      if (right === "") return -1;
+      const leftIndex = order.indexOf(left);
+      const rightIndex = order.indexOf(right);
+      if (leftIndex === -1 && rightIndex === -1) return left.localeCompare(right);
+      if (leftIndex === -1) return 1;
+      if (rightIndex === -1) return -1;
+      return leftIndex - rightIndex;
+    })
+    .map((key) => ({
+      subCode: key === "" ? null : key,
+      files: (buckets.get(key) ?? []).slice().sort((left, right) => right.version - left.version),
+    }));
+}
+
 function subcodeOptions(raw: string | null): { tag: string; proposed: boolean }[] {
   if (!raw) return [];
   return raw
@@ -482,39 +516,16 @@ function MilestoneCard({
                           ))}
                         </ul>
                       ) : null}
-                      {document.latest_file ? (
-                        <span className="mt-1 block break-all text-xs text-muted-foreground">
-                          <button
-                            type="button"
-                            className="text-left font-mono text-foreground underline-offset-4 hover:underline"
-                            onClick={() => void downloadESiteFolderFile(document.latest_file?.id ?? "", document.latest_file?.display_name ?? "file.pdf")}
-                          >
-                            {document.latest_file.display_name}
-                          </button>
-                          {" · "}
-                          <button
-                            type="button"
-                            className="text-foreground underline-offset-4 hover:underline"
-                            onClick={() => {
-                              const latest = document.latest_file;
-                              if (!latest) return;
-                              setChosenFile({ id: latest.id, name: latest.display_name });
-                            }}
-                          >
-                            Preview
-                          </button>
-                        </span>
-                      ) : null}
-                      {document.latest_file ? (
-                        <span className="mt-1 block text-xs text-muted-foreground">
-                          Uploaded by {filedBy(document.latest_file)}
-                        </span>
-                      ) : null}
-                      {(document.previous_files ?? []).length > 0 ? (
-                        <ul className="mt-1 space-y-1 text-xs text-muted-foreground">
-                          {(document.previous_files ?? []).map((file) => (
-                            <li key={file.id} className="break-all">
-                              Previous ·{" "}
+                      {fileGroups(document).map((group) => (
+                        <div key={group.subCode ?? "none"} className="mt-2 space-y-1">
+                          {group.subCode ? (
+                            <p className="text-xs font-medium text-foreground">Sub-code {group.subCode}</p>
+                          ) : document.sub_codes ? (
+                            <p className="text-xs font-medium text-foreground">No sub-code</p>
+                          ) : null}
+                          {group.files.map((file, index) => (
+                            <div key={file.id} className="break-all text-xs text-muted-foreground">
+                              {index > 0 ? "Previous · " : null}
                               <button
                                 type="button"
                                 className="text-left font-mono text-foreground underline-offset-4 hover:underline"
@@ -523,8 +534,6 @@ function MilestoneCard({
                                 {file.display_name}
                               </button>
                               {" · "}
-                              {filedBy(file)}
-                              {" · "}
                               <button
                                 type="button"
                                 className="text-foreground underline-offset-4 hover:underline"
@@ -532,10 +541,18 @@ function MilestoneCard({
                               >
                                 Preview
                               </button>
-                            </li>
+                              {index > 0 ? (
+                                <>
+                                  {" · "}
+                                  {filedBy(file)}
+                                </>
+                              ) : (
+                                <span className="mt-0.5 block">Uploaded by {filedBy(file)}</span>
+                              )}
+                            </div>
                           ))}
-                        </ul>
-                      ) : null}
+                        </div>
+                      ))}
                     </td>
                     <td className="px-3 py-2.5 align-middle text-foreground">{document.gate}</td>
                     <td className="px-3 py-2.5 align-middle text-foreground">{requirementLabel(document.applies_to)}</td>

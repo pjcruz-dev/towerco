@@ -93,6 +93,7 @@ class ModuleListExportService extends AbstractDomainService
             $limit = ModuleListExport::ASYNC_MAX_ROWS;
             $format = (string) $export->format;
             $matrix = null;
+            $workbook = null;
 
             if ((string) $export->module === 'doc-extract') {
                 $rows = $batches->exportListRows(
@@ -118,8 +119,9 @@ class ModuleListExportService extends AbstractDomainService
                         'message' => '',
                     ]);
             } elseif ((string) $export->module === 'esitefolder') {
-                $matrix = $sites->exportMatrix($filters, $limit);
-                $rows = array_slice($matrix, 2);
+                $workbook = $sites->exportWorkbook($filters, $limit);
+                $matrix = $workbook['sites'];
+                $rows = array_slice($matrix, ESiteFolderSiteService::EXPORT_SITE_HEADER_ROWS);
                 $headers = $matrix[1] ?? ['Site ID'];
             } elseif ((string) $export->module === 'ticketing') {
                 $user = $export->user;
@@ -153,25 +155,14 @@ class ModuleListExportService extends AbstractDomainService
             }
             $path = $dir.DIRECTORY_SEPARATOR.$export->filename;
 
-            if ($matrix !== null && $format === 'xlsx') {
-                $writer = new ExcelWorkbookWriter;
-                $writer->addSheet('Sites', $matrix, [
-                    'header_rows' => 2,
-                    'header_heights' => [72, 108],
-                ]);
-                file_put_contents($path, $writer->toBinaryString());
-            } elseif ($matrix !== null) {
+            if ($workbook !== null && $format === 'xlsx') {
+                file_put_contents($path, ESiteFolderSiteService::xlsxBinary($workbook));
+            } elseif ($workbook !== null) {
                 $handle = fopen($path, 'wb');
                 if ($handle === false) {
                     throw new \RuntimeException('Unable to open export file.');
                 }
-                fwrite($handle, "\xEF\xBB\xBF");
-                foreach ($matrix as $line) {
-                    fputcsv($handle, array_map(
-                        static fn (mixed $cell): string => ESiteFolderSiteService::exportPlainCell(is_array($cell) ? $cell : (string) $cell),
-                        $line,
-                    ));
-                }
+                ESiteFolderSiteService::writeCsv($handle, $workbook);
                 fclose($handle);
             } elseif ($format === 'xlsx') {
                 $sheetRows = [$headers];

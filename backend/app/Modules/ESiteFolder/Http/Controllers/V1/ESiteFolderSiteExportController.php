@@ -6,7 +6,6 @@ namespace App\Modules\ESiteFolder\Http\Controllers\V1;
 
 use App\Core\Http\Concerns\ValidatesTenantListQuery;
 use App\Core\Http\Controllers\AbstractApiController;
-use App\Core\Support\ExcelWorkbookWriter;
 use App\Core\Support\ModuleListExportQuery;
 use App\Models\Tenant;
 use App\Modules\ESiteFolder\Services\ESiteFolderSiteService;
@@ -84,8 +83,9 @@ class ESiteFolderSiteExportController extends AbstractApiController
             ], 202);
         }
 
-        $matrix = $sites->exportMatrix($filters, ModuleListExport::SYNC_MAX_ROWS);
-        $exported = max(0, count($matrix) - 2);
+        $workbook = $sites->exportWorkbook($filters, ModuleListExport::SYNC_MAX_ROWS);
+        $matrix = $workbook['sites'];
+        $exported = max(0, count($matrix) - ESiteFolderSiteService::EXPORT_SITE_HEADER_ROWS);
         $truncated = $matched > $exported;
         $exportHeaders = [
             'X-Export-Truncated' => $truncated ? '1' : '0',
@@ -95,12 +95,7 @@ class ESiteFolderSiteExportController extends AbstractApiController
         ];
 
         if ($format === 'xlsx') {
-            $writer = new ExcelWorkbookWriter;
-            $writer->addSheet('Sites', $matrix, [
-                'header_rows' => 2,
-                'header_heights' => [72, 108],
-            ]);
-            $binary = $writer->toBinaryString();
+            $binary = ESiteFolderSiteService::xlsxBinary($workbook);
 
             return response()->streamDownload(function () use ($binary): void {
                 echo $binary;
@@ -109,19 +104,13 @@ class ESiteFolderSiteExportController extends AbstractApiController
             ]));
         }
 
-        return response()->streamDownload(function () use ($matrix): void {
+        return response()->streamDownload(function () use ($workbook): void {
             $handle = fopen('php://output', 'wb');
             if ($handle === false) {
                 return;
             }
 
-            fwrite($handle, "\xEF\xBB\xBF");
-            foreach ($matrix as $line) {
-                fputcsv($handle, array_map(
-                    static fn (mixed $cell): string => ESiteFolderSiteService::exportPlainCell(is_array($cell) ? $cell : (string) $cell),
-                    $line,
-                ));
-            }
+            ESiteFolderSiteService::writeCsv($handle, $workbook);
             fclose($handle);
         }, $filename, array_merge($exportHeaders, [
             'Content-Type' => 'text/csv; charset=UTF-8',

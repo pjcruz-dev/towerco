@@ -595,6 +595,7 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
         $this->assertStringContainsString('01 Endorsement & Planning', $body);
         $this->assertStringContainsString('Endorsement Letter (MLA Annexure D)', $body);
         $this->assertStringContainsString('MIN-1_D01_Endorsement Letter (MLA Annexure D)', $body);
+        $this->assertStringContainsString('1 uploaded', $body);
         $this->assertStringContainsString('/esitefolder/files/', $body);
         $this->assertStringNotContainsString('&file=', $body);
         $this->assertStringNotContainsString('1 file', $body);
@@ -626,7 +627,84 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
         $stored = (string) file_get_contents(storage_path('app/'.$export->file_path));
         $this->assertStringContainsString('NCR-1', $stored);
         $this->assertStringContainsString('MIN-1', $stored);
+        $this->assertStringContainsString('File links', $stored);
         tenancy()->end();
+    }
+
+    public function test_export_names_the_sub_code_for_every_attachment(): void
+    {
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites', [
+                'anchor_site_id' => 'SUB-1',
+                'region' => 'NCR',
+                'mno' => 'GLOBE',
+            ])
+            ->assertCreated();
+
+        tenancy()->initialize($this->testTenant);
+        $site = ESiteFolderSite::query()->where('anchor_site_id', 'SUB-1')->firstOrFail();
+        $restricted = (string) config('toweros.esitefolder.restricted_disk');
+        ESiteFolderFile::query()->create([
+            'esf_site_id' => $site->id,
+            'register_code' => 'D26',
+            'sub_code' => 'TIT',
+            'version' => 1,
+            'display_name' => 'SUB-1_D26_TIT_20261215_v01.pdf',
+            'disk' => $restricted,
+            'object_key' => 'sites/'.$site->id.'/D26/tit.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 12,
+            'scan_state' => 'not_configured',
+        ]);
+        ESiteFolderFile::query()->create([
+            'esf_site_id' => $site->id,
+            'register_code' => 'D26',
+            'sub_code' => 'LIS',
+            'version' => 1,
+            'display_name' => 'SUB-1_D26_LIS_20261215_v01.pdf',
+            'disk' => $restricted,
+            'object_key' => 'sites/'.$site->id.'/D26/lis.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 12,
+            'scan_state' => 'not_configured',
+        ]);
+        tenancy()->end();
+
+        $csv = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->get('/api/v1/esitefolder/sites/export?format=csv&ids[]='.$site->id);
+        $csv->assertOk();
+        $body = $csv->streamedContent();
+        $this->assertStringContainsString('Sub-code TIT · v01 · SUB-1_D26_TIT_20261215_v01.pdf', $body);
+        $this->assertStringContainsString('2 uploaded', $body);
+        $this->assertStringContainsString('Sub-code LIS · v01 · SUB-1_D26_LIS_20261215_v01.pdf', $body);
+        $this->assertStringContainsString('File links', $body);
+        $this->assertStringContainsString('/esitefolder/open/', $body);
+        $this->assertStringNotContainsString('/esitefolder/files/', $body);
+
+        $xlsx = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->get('/api/v1/esitefolder/sites/export?format=xlsx&ids[]='.$site->id);
+        $xlsx->assertOk();
+        $binary = $xlsx->streamedContent();
+        $this->assertStringStartsWith('PK', $binary);
+        $zip = new \ZipArchive;
+        $tmp = tempnam(sys_get_temp_dir(), 'esf-xlsx-');
+        $this->assertNotFalse($tmp);
+        file_put_contents($tmp, $binary);
+        $this->assertTrue($zip->open($tmp) === true);
+        $workbook = (string) $zip->getFromName('xl/workbook.xml');
+        $sheet = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $links = (string) $zip->getFromName('xl/worksheets/sheet2.xml');
+        $rels = (string) $zip->getFromName('xl/worksheets/_rels/sheet2.xml.rels');
+        $zip->close();
+        @unlink($tmp);
+        $this->assertStringContainsString('File links', $workbook);
+        $this->assertStringContainsString('Sub-code TIT', $sheet);
+        $this->assertStringContainsString('Sub-code LIS', $sheet);
+        $this->assertStringContainsString('Sub-code', $links);
+        $this->assertStringContainsString('/esitefolder/open/', $rels);
     }
 
     public function test_sites_migration_rolls_back_and_migrates_again(): void

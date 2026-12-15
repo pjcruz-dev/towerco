@@ -242,9 +242,8 @@ final class ExcelWorkbookWriter
         foreach ($rows as $rowIndex => $row) {
             $rowNumber = $rowIndex + 1;
             $height = $rowIndex < $headerRows ? ($sheet['header_heights'][$rowIndex] ?? null) : null;
-            $parts[] = $height !== null
-                ? '<row r="'.$rowNumber.'" ht="'.$height.'" customHeight="1">'
-                : '<row r="'.$rowNumber.'">';
+            $lineCount = 1;
+            $cells = [];
             foreach ($row as $colIndex => $value) {
                 $cellRef = self::columnLetter($colIndex + 1).$rowNumber;
                 $style = null;
@@ -262,8 +261,17 @@ final class ExcelWorkbookWriter
                         ];
                     }
                 }
-                $parts[] = $this->buildCellXml($cellRef, is_array($text) ? '' : $text, $style);
+                $plain = is_array($text) ? '' : (string) $text;
+                $lineCount = max($lineCount, substr_count($plain, "\n") + 1);
+                $cells[] = $this->buildCellXml($cellRef, is_array($text) ? '' : $text, $style);
             }
+            if ($height === null && $lineCount > 1) {
+                $height = min(16 * $lineCount, 96);
+            }
+            $parts[] = $height !== null
+                ? '<row r="'.$rowNumber.'" ht="'.$height.'" customHeight="1">'
+                : '<row r="'.$rowNumber.'">';
+            array_push($parts, ...$cells);
             $parts[] = '</row>';
         }
 
@@ -304,8 +312,9 @@ final class ExcelWorkbookWriter
         }
 
         $text = htmlspecialchars((string) $value, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $preserve = str_contains((string) $value, "\n") ? ' xml:space="preserve"' : '';
 
-        return '<c r="'.$cellRef.'"'.$styleAttr.' t="inlineStr"><is><t>'.$text.'</t></is></c>';
+        return '<c r="'.$cellRef.'"'.$styleAttr.' t="inlineStr"><is><t'.$preserve.'>'.$text.'</t></is></c>';
     }
 
     public static function columnLetter(int $columnNumber): string
