@@ -282,6 +282,67 @@ final class ESiteFolderUploadTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_a_contributor_can_file_a_restricted_document_and_a_viewer_cannot(): void
+    {
+        $created = $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())->postJson('/api/v1/esitefolder/sites', [
+            'anchor_site_id' => 'REST-1',
+            'region' => 'NCR',
+            'mno' => 'GLOBE',
+        ]);
+        $created->assertCreated();
+        $siteId = (string) $created->json('data.id');
+
+        $restricted = collect(ESiteFolderRegisterCatalog::items())->first(
+            static fn (array $row): bool => $row['scope'] === 'site' && $row['library'] !== 'general' && $row['applies_to'] === 'All',
+        );
+        $this->assertIsArray($restricted);
+        $code = (string) $restricted['code'];
+        $tags = ESiteFolderFileRules::tags($restricted['sub_codes']);
+        $subCode = $tags[0] ?? null;
+
+        tenancy()->initialize($this->testTenant);
+        $contributor = TenantUser::query()->create([
+            'name' => 'Contributor',
+            'email' => 'upload-contributor@test.localhost',
+            'password' => 'password',
+            'is_active' => true,
+        ]);
+        $contributor->assignRole('esitefolder_contributor');
+        $viewer = TenantUser::query()->create([
+            'name' => 'Viewer',
+            'email' => 'upload-restricted-viewer@test.localhost',
+            'password' => 'password',
+            'is_active' => true,
+        ]);
+        $viewer->assignRole('esitefolder_viewer');
+        tenancy()->end();
+
+        $this->actingAs($viewer, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/uploads', array_filter([
+                'site_id' => $siteId,
+                'code' => $code,
+                'sub_code' => $subCode,
+                'size_bytes' => strlen($this->pdf),
+            ], static fn (mixed $value): bool => $value !== null))
+            ->assertForbidden();
+
+        $opened = $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/uploads', array_filter([
+                'site_id' => $siteId,
+                'code' => $code,
+                'sub_code' => $subCode,
+                'size_bytes' => strlen($this->pdf),
+            ], static fn (mixed $value): bool => $value !== null));
+        $opened->assertCreated()->assertJsonPath('data.mode', 'local');
+
+        $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->post('/api/v1/esitefolder/uploads/'.$opened->json('data.token'), [
+                'file' => UploadedFile::fake()->createWithContent('file.pdf', $this->pdf),
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.register_code', $code);
+    }
+
     public function test_upload_is_gated(): void
     {
         $this->withHeaders($this->tenantApiHeaders())

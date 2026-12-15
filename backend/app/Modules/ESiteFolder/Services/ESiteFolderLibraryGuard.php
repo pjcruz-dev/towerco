@@ -28,7 +28,8 @@ final class ESiteFolderLibraryGuard
             return;
         }
 
-        if ($actor?->can('esitefolder:libraries:restricted') === true) {
+        // Filing a site includes the restricted folder. A viewer can open the page and still cannot store or read these files.
+        if ($actor?->can('esitefolder:sites:manage') === true || $actor?->can('esitefolder:libraries:restricted') === true) {
             return;
         }
 
