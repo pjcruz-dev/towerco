@@ -9,6 +9,7 @@ use App\Core\Http\Controllers\AbstractApiController;
 use App\Core\Support\ModuleListExportQuery;
 use App\Models\Tenant;
 use App\Modules\ESiteFolder\Services\ESiteFolderSiteService;
+use App\Modules\ESiteFolder\Support\ESiteFolderExportSheet;
 use App\Modules\ESiteFolder\Support\ESiteFolderSiteRules;
 use App\Modules\Identity\Models\ModuleListExport;
 use App\Modules\Identity\Services\ModuleListExportService;
@@ -83,7 +84,7 @@ class ESiteFolderSiteExportController extends AbstractApiController
             ], 202);
         }
 
-        $workbook = $sites->exportWorkbook($filters, ModuleListExport::SYNC_MAX_ROWS);
+        $workbook = ESiteFolderExportSheet::shape($sites->exportWorkbook($filters, ModuleListExport::SYNC_MAX_ROWS));
         $matrix = $workbook['sites'];
         $exported = max(0, count($matrix) - ESiteFolderSiteService::EXPORT_SITE_HEADER_ROWS);
         $truncated = $matched > $exported;
@@ -95,7 +96,7 @@ class ESiteFolderSiteExportController extends AbstractApiController
         ];
 
         if ($format === 'xlsx') {
-            $binary = ESiteFolderSiteService::xlsxBinary($workbook);
+            $binary = ESiteFolderExportSheet::xlsx($workbook);
 
             return response()->streamDownload(function () use ($binary): void {
                 echo $binary;

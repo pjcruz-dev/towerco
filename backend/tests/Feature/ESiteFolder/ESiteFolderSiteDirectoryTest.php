@@ -595,7 +595,8 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
         $this->assertStringContainsString('01 Endorsement & Planning', $body);
         $this->assertStringContainsString('Endorsement Letter (MLA Annexure D)', $body);
         $this->assertStringContainsString('MIN-1_D01_Endorsement Letter (MLA Annexure D)', $body);
-        $this->assertStringContainsString('1 uploaded', $body);
+        $this->assertStringContainsString('Count', $body);
+        $this->assertStringNotContainsString(' uploaded', $body);
         $this->assertStringContainsString('/esitefolder/files/', $body);
         $this->assertStringNotContainsString('&file=', $body);
         $this->assertStringNotContainsString('1 file', $body);
@@ -677,7 +678,8 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
         $csv->assertOk();
         $body = $csv->streamedContent();
         $this->assertStringContainsString('Sub-code TIT · v01 · SUB-1_D26_TIT_20261215_v01.pdf', $body);
-        $this->assertStringContainsString('2 uploaded', $body);
+        $this->assertStringContainsString('Count', $body);
+        $this->assertStringNotContainsString(' uploaded', $body);
         $this->assertStringContainsString('Sub-code LIS · v01 · SUB-1_D26_LIS_20261215_v01.pdf', $body);
         $this->assertStringContainsString('File links', $body);
         $this->assertStringContainsString('/esitefolder/open/', $body);
@@ -701,6 +703,11 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
         $zip->close();
         @unlink($tmp);
         $this->assertStringContainsString('File links', $workbook);
+        $this->assertStringContainsString('<v>2</v>', $sheet);
+        $this->assertStringContainsString('<autoFilter', $sheet);
+        $this->assertStringContainsString('<mergeCell', $sheet);
+        $this->assertStringContainsString('state="frozen"', $sheet);
+        $this->assertStringNotContainsString(' uploaded', $sheet);
         $this->assertStringContainsString('Sub-code TIT', $sheet);
         $this->assertStringContainsString('Sub-code LIS', $sheet);
         $this->assertStringContainsString('Sub-code', $links);

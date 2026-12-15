@@ -21,6 +21,12 @@ class ESiteFolderRequirementFileDestroyController extends AbstractApiController
     ): JsonResponse {
         abort_unless($request->user()?->can('esitefolder:sites:manage'), 403);
 
-        return $this->ok($uploads->removeLatest($sites->find($site), $code, $request->user()));
+        $scoped = $request->exists('sub_code');
+        $subCode = $scoped ? strtoupper(trim((string) $request->query('sub_code', ''))) : null;
+        if ($subCode === '') {
+            $subCode = null;
+        }
+
+        return $this->ok($uploads->removeLatest($sites->find($site), $code, $request->user(), $scoped, $subCode));
     }
 }

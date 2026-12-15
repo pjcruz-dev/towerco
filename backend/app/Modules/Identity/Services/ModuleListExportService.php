@@ -9,6 +9,7 @@ use App\Core\Support\ExcelWorkbookWriter;
 use App\Core\Support\ModuleListPrintableHtml;
 use App\Modules\DocExtract\Services\DocExtractBatchService;
 use App\Modules\ESiteFolder\Services\ESiteFolderSiteService;
+use App\Modules\ESiteFolder\Support\ESiteFolderExportSheet;
 use App\Modules\Identity\Jobs\ProcessModuleListExportJob;
 use App\Modules\Identity\Models\ModuleListExport;
 use App\Modules\Identity\Models\TenantUser;
@@ -119,7 +120,7 @@ class ModuleListExportService extends AbstractDomainService
                         'message' => '',
                     ]);
             } elseif ((string) $export->module === 'esitefolder') {
-                $workbook = $sites->exportWorkbook($filters, $limit);
+                $workbook = ESiteFolderExportSheet::shape($sites->exportWorkbook($filters, $limit));
                 $matrix = $workbook['sites'];
                 $rows = array_slice($matrix, ESiteFolderSiteService::EXPORT_SITE_HEADER_ROWS);
                 $headers = $matrix[1] ?? ['Site ID'];
@@ -156,7 +157,7 @@ class ModuleListExportService extends AbstractDomainService
             $path = $dir.DIRECTORY_SEPARATOR.$export->filename;
 
             if ($workbook !== null && $format === 'xlsx') {
-                file_put_contents($path, ESiteFolderSiteService::xlsxBinary($workbook));
+                file_put_contents($path, ESiteFolderExportSheet::xlsx($workbook));
             } elseif ($workbook !== null) {
                 $handle = fopen($path, 'wb');
                 if ($handle === false) {

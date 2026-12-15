@@ -117,6 +117,17 @@ function canUpload(document: ESiteFolderWorkspaceDocument): boolean {
   return shown === "pending_upload" || shown === "uploaded";
 }
 
+function removeChoices(document: ESiteFolderWorkspaceDocument): { value: string; subCode: string | null; label: string }[] {
+  const groups = fileGroups(document);
+  const tagged = subcodeOptions(document.sub_codes).length > 0 || groups.some((group) => group.subCode !== null);
+  if (!tagged) return [];
+  return groups.map((group) => ({
+    value: group.subCode ?? "__none__",
+    subCode: group.subCode,
+    label: group.subCode ? `Sub-code ${group.subCode}` : "No sub-code",
+  }));
+}
+
 function fileGroups(document: ESiteFolderWorkspaceDocument): { subCode: string | null; files: ESiteFolderStoredFile[] }[] {
   const files = [document.latest_file, ...(document.previous_files ?? [])].filter(
     (file): file is ESiteFolderStoredFile => file != null,
@@ -351,7 +362,11 @@ function MilestoneCard({
       ? { id: linkedFile.id, name: linkedFile.display_name }
       : null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [removeTarget, setRemoveTarget] = useState<{ code: string; name: string } | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<{
+    code: string;
+    groups: { value: string; subCode: string | null; label: string }[];
+    sub: string;
+  } | null>(null);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["esitefolder", "verification"] });
@@ -410,7 +425,7 @@ function MilestoneCard({
   });
 
   const removeMutation = useMutation({
-    mutationFn: (code: string) => removeESiteFolderFile(siteId, code),
+    mutationFn: (target: { code: string; sub: string | null }) => removeESiteFolderFile(siteId, target.code, target.sub),
     onSuccess: async () => {
       setRemoveTarget(null);
       setActionMessage(null);
@@ -595,7 +610,12 @@ function MilestoneCard({
                                 const latest = document.latest_file;
                                 if (!latest) return;
                                 setActionMessage(null);
-                                setRemoveTarget({ code: document.code, name: latest.display_name });
+                                const groups = removeChoices(document);
+                                setRemoveTarget({
+                                  code: document.code,
+                                  groups,
+                                  sub: groups.length === 1 ? groups[0].value : "",
+                                });
                               }}
                             >
                               Remove
@@ -676,9 +696,29 @@ function MilestoneCard({
               <DialogHeader className="pr-12">
                 <DialogTitle>Remove {removeTarget?.code}</DialogTitle>
                 <DialogDescription>
-                  {removeTarget?.name} comes off this document. An older version stays if one is already stored. The last file returns the row to Pending upload.
+                  {removeTarget && removeTarget.groups.length > 0
+                    ? "The latest file of the sub-code you choose comes off. An older file of that same sub-code stays. Other sub-codes stay. The row returns to Pending upload only when every file is gone."
+                    : "The latest file comes off this document. An older version stays if one is already stored. The last file returns the row to Pending upload."}
                 </DialogDescription>
               </DialogHeader>
+              {removeTarget && removeTarget.groups.length > 0 ? (
+                <DialogBody className="space-y-2">
+                  <Label htmlFor={`esf-remove-sub-${milestone.number}`}>Sub-code</Label>
+                  <select
+                    id={`esf-remove-sub-${milestone.number}`}
+                    className={`${fieldControlClassName} h-9`}
+                    value={removeTarget.sub}
+                    onChange={(event) => setRemoveTarget({ ...removeTarget, sub: event.target.value })}
+                  >
+                    {removeTarget.groups.length > 1 ? <option value="">Choose</option> : null}
+                    {removeTarget.groups.map((group) => (
+                      <option key={group.value} value={group.value}>
+                        {group.label}
+                      </option>
+                    ))}
+                  </select>
+                </DialogBody>
+              ) : null}
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setRemoveTarget(null)} disabled={removeMutation.isPending}>
                   Cancel
@@ -686,9 +726,12 @@ function MilestoneCard({
                 <Button
                   type="button"
                   variant="destructive"
-                  disabled={removeTarget === null || removeMutation.isPending}
+                  disabled={removeTarget === null || (removeTarget.groups.length > 0 && removeTarget.sub === "") || removeMutation.isPending}
                   onClick={() => {
-                    if (removeTarget) removeMutation.mutate(removeTarget.code);
+                    if (!removeTarget) return;
+                    const chosen = removeTarget.groups.find((group) => group.value === removeTarget.sub);
+                    const sub = removeTarget.groups.length === 0 ? null : (chosen?.subCode ?? "");
+                    removeMutation.mutate({ code: removeTarget.code, sub });
                   }}
                 >
                   Remove file

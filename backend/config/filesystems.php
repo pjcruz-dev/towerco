@@ -68,7 +68,18 @@ return [
             'report' => false,
         ],
 
-        'esitefolder_general' => [
+        'esitefolder_general' => env('TOWEROS_ESITEFOLDER_GENERAL_DRIVER') === 's3' ? [
+            'driver' => 's3',
+            'key' => env('AWS_ACCESS_KEY_ID'),
+            'secret' => env('AWS_SECRET_ACCESS_KEY'),
+            'region' => env('AWS_DEFAULT_REGION'),
+            'bucket' => env('AWS_BUCKET'),
+            'url' => env('AWS_URL'),
+            'endpoint' => env('AWS_ENDPOINT'),
+            'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'throw' => false,
+            'report' => false,
+        ] : [
             'driver' => 'local',
             'root' => storage_path('app/esitefolder-general'),
             'serve' => false,
@@ -76,7 +87,18 @@ return [
             'report' => false,
         ],
 
-        'esitefolder_restricted' => [
+        'esitefolder_restricted' => env('TOWEROS_ESITEFOLDER_RESTRICTED_DRIVER') === 's3' ? [
+            'driver' => 's3',
+            'key' => env('AWS_ACCESS_KEY_ID'),
+            'secret' => env('AWS_SECRET_ACCESS_KEY'),
+            'region' => env('AWS_DEFAULT_REGION'),
+            'bucket' => env('AWS_BUCKET'),
+            'url' => env('AWS_URL'),
+            'endpoint' => env('AWS_ENDPOINT'),
+            'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
+            'throw' => false,
+            'report' => false,
+        ] : [
             'driver' => 'local',
             'root' => storage_path('app/esitefolder-restricted'),
             'serve' => false,

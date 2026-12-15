@@ -379,10 +379,13 @@ export async function verifyESiteFolderRequirement(
 export async function removeESiteFolderFile(
   siteId: string,
   code: string,
+  subCode?: string | null,
 ): Promise<{ display_name: string; version: number; remaining: number; status: string | null }> {
   const response = await apiClient.delete<{
     data: { display_name: string; version: number; remaining: number; status: string | null };
-  }>(`/esitefolder/sites/${siteId}/requirements/${code}/file`);
+  }>(`/esitefolder/sites/${siteId}/requirements/${code}/file`, {
+    params: subCode == null ? undefined : { sub_code: subCode },
+  });
   return response.data.data;
 }
 

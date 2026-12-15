@@ -126,6 +126,65 @@ final class ESiteFolderRegisterSubCodeTest extends TestCase
             ->assertJsonValidationErrors(['sub_codes']);
     }
 
+    public function test_remove_deletes_only_the_chosen_sub_code(): void
+    {
+        $created = $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())->postJson('/api/v1/esitefolder/sites', [
+            'anchor_site_id' => 'SUB-RM',
+            'region' => 'NCR',
+            'mno' => 'GLOBE',
+        ]);
+        $created->assertCreated();
+        $siteId = (string) $created->json('data.id');
+
+        $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/register', [
+                'code' => 'D94',
+                'name' => 'Removable sub-code',
+                'gate' => 'G2',
+                'milestone' => 5,
+                'applies_to' => 'All',
+                'library' => 'general',
+                'sub_codes' => [
+                    ['tag' => 'PLAN', 'proposed' => false],
+                    ['tag' => 'DOH', 'proposed' => false],
+                ],
+            ])
+            ->assertCreated();
+
+        $this->storePdf($siteId, 'D94', 'PLAN')->assertCreated();
+        $this->storePdf($siteId, 'D94', 'PLAN')->assertCreated();
+        $this->storePdf($siteId, 'D94', 'DOH')->assertCreated();
+
+        $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())
+            ->deleteJson('/api/v1/esitefolder/sites/'.$siteId.'/requirements/D94/file')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['sub_code']);
+
+        $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())
+            ->deleteJson('/api/v1/esitefolder/sites/'.$siteId.'/requirements/D94/file?sub_code=PLAN')
+            ->assertOk()
+            ->assertJsonPath('data.version', 2)
+            ->assertJsonPath('data.remaining', 2)
+            ->assertJsonPath('data.status', 'uploaded');
+
+        $left = $this->storedSubCodes($siteId, 'D94');
+        $this->assertSame(['DOH', 'PLAN'], $left);
+
+        $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())
+            ->deleteJson('/api/v1/esitefolder/sites/'.$siteId.'/requirements/D94/file?sub_code=PLAN')
+            ->assertOk()
+            ->assertJsonPath('data.remaining', 1)
+            ->assertJsonPath('data.status', 'uploaded');
+        $this->assertSame(['DOH'], $this->storedSubCodes($siteId, 'D94'));
+
+        $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())
+            ->deleteJson('/api/v1/esitefolder/sites/'.$siteId.'/requirements/D94/file?sub_code=DOH')
+            ->assertOk()
+            ->assertJsonPath('data.remaining', 0)
+            ->assertJsonPath('data.status', 'pending_upload');
+        $this->assertSame([], $this->storedSubCodes($siteId, 'D94'));
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -140,6 +199,28 @@ final class ESiteFolderRegisterSubCodeTest extends TestCase
         $this->assertIsArray($document);
 
         return $document;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function storedSubCodes(string $siteId, string $code): array
+    {
+        $workspace = $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/esitefolder/sites/'.$siteId.'/workspace');
+        $workspace->assertOk();
+        $document = collect($workspace->json('data.milestones'))
+            ->flatMap(static fn (array $milestone): array => $milestone['documents'] ?? [])
+            ->firstWhere('code', $code);
+        $this->assertIsArray($document);
+        $files = array_values(array_filter([
+            $document['latest_file'] ?? null,
+            ...($document['previous_files'] ?? []),
+        ]));
+        $codes = array_map(static fn (array $file): string => (string) ($file['sub_code'] ?? ''), $files);
+        sort($codes);
+
+        return $codes;
     }
 
     private function storePdf(string $siteId, string $code, string $subCode): TestResponse

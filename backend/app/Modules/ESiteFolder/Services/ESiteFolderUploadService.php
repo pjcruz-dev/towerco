@@ -13,6 +13,7 @@ use App\Modules\ESiteFolder\Models\ESiteFolderSite;
 use App\Modules\ESiteFolder\Models\ESiteFolderSiteRequirement;
 use App\Modules\ESiteFolder\Models\ESiteFolderUploadIntent;
 use App\Modules\ESiteFolder\Support\ESiteFolderFileRules;
+use App\Modules\ESiteFolder\Support\ESiteFolderLatestFile;
 use App\Modules\Workspace\Services\TenantActivityLogger;
 use App\Modules\Workspace\Support\WorkspaceAuditTaxonomy;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -586,19 +587,19 @@ final class ESiteFolderUploadService extends AbstractDomainService
     /**
      * @return array{display_name: string, version: int, remaining: int, status: ?string}
      */
-    public function removeLatest(ESiteFolderSite $site, string $code, ?Authenticatable $actor): array
-    {
+    public function removeLatest(
+        ESiteFolderSite $site,
+        string $code,
+        ?Authenticatable $actor,
+        bool $scoped = false,
+        ?string $subCode = null,
+    ): array {
         $item = ESiteFolderRegisterItem::query()->where('code', $code)->first();
         abort_if($item === null, 404);
+        $this->assertRemovableSubCode($item, $scoped, $subCode);
 
-        $removed = $this->transaction(function () use ($site, $code, $actor): array {
-            $file = ESiteFolderFile::query()
-                ->where('esf_site_id', $site->id)
-                ->where('register_code', $code)
-                ->orderByDesc('version')
-                ->orderByDesc('id')
-                ->lockForUpdate()
-                ->first();
+        $removed = $this->transaction(function () use ($site, $code, $actor, $scoped, $subCode): array {
+            $file = ESiteFolderLatestFile::forRemoval($site, $code, $scoped, $subCode);
             abort_if($file === null, 404);
 
             $this->libraries->assertFile($actor, $file);
@@ -636,6 +637,7 @@ final class ESiteFolderUploadService extends AbstractDomainService
                 actor: $actor,
                 metadata: [
                     'register_code' => $code,
+                    'sub_code' => $file->sub_code,
                     'version' => $version,
                     'remaining' => $remaining,
                     'disk' => $disk,
@@ -742,5 +744,16 @@ final class ESiteFolderUploadService extends AbstractDomainService
         $trimmed = trim($value);
 
         return $trimmed === '' ? null : $trimmed;
+    }
+
+    private function assertRemovableSubCode(ESiteFolderRegisterItem $item, bool $scoped, ?string $subCode): void
+    {
+        $tags = ESiteFolderFileRules::tags($item->sub_codes);
+        if ($tags !== [] && ! $scoped) {
+            throw ValidationException::withMessages(['sub_code' => 'Choose the sub-code to remove.']);
+        }
+        if ($tags === [] && $scoped && $subCode !== null) {
+            throw ValidationException::withMessages(['sub_code' => 'This document has no sub-code.']);
+        }
     }
 }

@@ -30,6 +30,10 @@ final class ExcelWorkbookWriter
             'rows' => $rows,
             'header_rows' => max(0, (int) ($options['header_rows'] ?? 0)),
             'header_heights' => $heights,
+            'freeze_rows' => max(0, (int) ($options['freeze_rows'] ?? 0)),
+            'freeze_cols' => max(0, (int) ($options['freeze_cols'] ?? 0)),
+            'autofilter_row' => max(0, (int) ($options['autofilter_row'] ?? 0)),
+            'merges' => is_array($options['merges'] ?? null) ? array_values($options['merges']) : [],
         ];
     }
 
@@ -233,6 +237,13 @@ final class ExcelWorkbookWriter
         $parts = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
         ];
+        $freezeRows = (int) ($sheet['freeze_rows'] ?? 0);
+        $freezeCols = (int) ($sheet['freeze_cols'] ?? 0);
+        if ($freezeRows > 0 || $freezeCols > 0) {
+            $top = self::columnLetter($freezeCols + 1).($freezeRows + 1);
+            $split = ($freezeCols > 0 ? ' xSplit="'.$freezeCols.'"' : '').($freezeRows > 0 ? ' ySplit="'.$freezeRows.'"' : '');
+            $parts[] = '<sheetViews><sheetView workbookViewId="0"><pane'.$split.' topLeftCell="'.$top.'" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>';
+        }
         if ($headerRows > 0 && $width > 1) {
             $parts[] = '<cols><col min="1" max="1" width="18" customWidth="1"/>'
                 .'<col min="2" max="'.$width.'" width="22" customWidth="1"/></cols>';
@@ -248,6 +259,13 @@ final class ExcelWorkbookWriter
                 $cellRef = self::columnLetter($colIndex + 1).$rowNumber;
                 $style = null;
                 $text = $value;
+                if (is_array($value) && isset($value['number']) && is_int($value['number'])) {
+                    $signature = $this->styleSignature($value);
+                    $style = $styles['index'][$signature] ?? null;
+                    $cells[] = $this->buildCellXml($cellRef, $value['number'], $style);
+
+                    continue;
+                }
                 if (is_array($value)) {
                     $text = $value['text'] ?? '';
                     $signature = $this->styleSignature($value);
@@ -276,6 +294,18 @@ final class ExcelWorkbookWriter
         }
 
         $parts[] = '</sheetData>';
+        $autofilterRow = (int) ($sheet['autofilter_row'] ?? 0);
+        if ($autofilterRow > 0 && $width > 0 && count($rows) >= $autofilterRow) {
+            $parts[] = '<autoFilter ref="A'.$autofilterRow.':'.self::columnLetter($width).count($rows).'"/>';
+        }
+        $merges = is_array($sheet['merges'] ?? null) ? $sheet['merges'] : [];
+        if ($merges !== []) {
+            $parts[] = '<mergeCells count="'.count($merges).'">';
+            foreach ($merges as $ref) {
+                $parts[] = '<mergeCell ref="'.htmlspecialchars((string) $ref, ENT_XML1 | ENT_QUOTES, 'UTF-8').'"/>';
+            }
+            $parts[] = '</mergeCells>';
+        }
         if ($links !== []) {
             $parts[] = '<hyperlinks>';
             foreach ($links as $offset => $link) {
