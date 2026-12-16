@@ -336,7 +336,7 @@ function EdcsTourGuideCard() {
       <p className="text-xs font-medium text-muted-foreground">Interactive</p>
       <h3 className="mt-2 text-base font-medium text-foreground">EDCS product tour</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        Walk Overview, the register, a new controlled document, Approvals, Files, and Reports.
+        How a controlled document becomes an approval: fill the form, submit, and what the approver does. The sample is not saved.
       </p>
       <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-sky-700 dark:text-sky-400">
         <ClipboardCheck className="h-3.5 w-3.5" aria-hidden />
