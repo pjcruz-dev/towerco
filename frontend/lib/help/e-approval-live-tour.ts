@@ -191,6 +191,10 @@ export type LiveTourCapabilities = EApprovalTourCapabilities & {
   canCreateTickets?: boolean;
   canManageTickets?: boolean;
   canManageTicketingSettings?: boolean;
+  /** EDCS page the signed-in role, or the role in Viewing as, is allowed to open. */
+  allowsDocumentPath?: (path: string) => boolean;
+  /** False when this role cannot start a controlled document or a revision. */
+  canCreateControlledDocument?: boolean;
 };
 
 export function stepVisibleForCapabilities(
@@ -1176,5 +1180,57 @@ export function resolveLiveTour(
       });
     return { ...base, steps };
   }
+  if (base.id === EDCS_LIVE_TOUR_ID) {
+    return {
+      ...base,
+      steps: resolveEdcsTourSteps(base.steps, capabilities),
+    };
+  }
   return base;
+}
+
+const EDCS_AUTHOR_STEP_IDS = new Set([
+  "edcs-register-new",
+  "edcs-sample-identity",
+  "edcs-sample-approver",
+  "edcs-sample-file",
+  "edcs-sample-submit",
+  "edcs-sample-after",
+  "edcs-sample-revision-how",
+]);
+
+function resolveEdcsTourSteps(steps: LiveTourStep[], capabilities: LiveTourCapabilities): LiveTourStep[] {
+  const allows = capabilities.allowsDocumentPath;
+  const canAuthor = capabilities.canCreateControlledDocument !== false;
+  const visible = steps.filter((step) => {
+    if (!canAuthor && EDCS_AUTHOR_STEP_IDS.has(step.id)) {
+      return false;
+    }
+    const path = step.entryPath ?? step.path;
+    return allows ? allows(path) : true;
+  });
+  const hasFiles = visible.some((step) => step.id === "edcs-files");
+  const hasCreate = visible.some((step) => step.id === "edcs-sample-identity");
+  const hasRevision = visible.some((step) => step.id === "edcs-sample-revision-how");
+
+  return visible.map((step) => {
+    if (step.id !== "edcs-complete") {
+      return step;
+    }
+    if (!hasCreate && !hasRevision) {
+      return {
+        ...step,
+        body: hasFiles
+          ? "This role can read the overview, the register, and Files. Creating a document and filing a revision are left out, because this role cannot start those requests. Finish tour closes this guide."
+          : "This role can read the overview and the register. Files, creating a document, and filing a revision are left out, because this role cannot open those pages or start those requests. Finish tour closes this guide.",
+      };
+    }
+    if (!hasFiles) {
+      return {
+        ...step,
+        body: "Create: Register → New controlled document → title, type, department, proposed effective date, reviewers, PDF → Submit request → open the request under Approvals. Revision: back on the register → Actions → Submit revision. Approve publishes it. Files is not on this role, so that step was left out. Finish tour closes this guide. The samples were not saved.",
+      };
+    }
+    return step;
+  });
 }

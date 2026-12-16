@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type MouseE
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 
+import { useDocumentRegisterRolePreview } from "@/components/documents/document-register-role-field-access";
 import { Button } from "@/components/ui/button";
 import { useSidebarOptional } from "@/components/ui/sidebar";
 import { dismissLiveTourPrompt } from "@/lib/help/e-approval-tour-prompt-preference";
@@ -497,6 +498,8 @@ export function LiveProductTour() {
   const canCreateTickets = usePermission([permissions.ticketingTicketsCreate]);
   const canManageTickets = usePermission([permissions.ticketingTicketsManage]);
   const canManageTicketingSettings = usePermission([permissions.ticketingSettingsManage]);
+  const canCreateControlled = usePermission([permissions.documentsControlledCreate]);
+  const documentPreview = useDocumentRegisterRolePreview();
   const capabilities = useMemo(
     () => ({
       canApprove,
@@ -504,8 +507,19 @@ export function LiveProductTour() {
       canCreateTickets,
       canManageTickets,
       canManageTicketingSettings,
+      allowsDocumentPath: documentPreview.allowsHref,
+      canCreateControlledDocument: documentPreview.allowsPermission(permissions.documentsControlledCreate) && canCreateControlled,
     }),
-    [canApprove, canCreate, canCreateTickets, canManageTickets, canManageTicketingSettings],
+    [
+      canApprove,
+      canCreate,
+      canCreateControlled,
+      canCreateTickets,
+      canManageTickets,
+      canManageTicketingSettings,
+      documentPreview.allowsHref,
+      documentPreview.allowsPermission,
+    ],
   );
 
   const tour = useMemo(

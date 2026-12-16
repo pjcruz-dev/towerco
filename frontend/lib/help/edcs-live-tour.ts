@@ -80,7 +80,7 @@ export const edcsLiveTour: LiveTourDefinition = {
       entryPath: "/documents/controlled/register",
       target: "edcs-register-list",
       title: "This step: the document list",
-      body: "One row is one controlled document: code, title, type, department, revision, and status. Search matches document code, title, or DCF number. The other filters narrow the same list. Open a row to read it. To change a published document, open Actions on that row and choose Submit revision. That path is shown after create is finished.",
+      body: "One row is one controlled document: code, title, type, department, revision, and status. Search matches document code, title, or DCF number. The other filters narrow the same list. Open a row to read it. After the create sample, the tour comes back to this list to file a revision.",
     },
     {
       id: "edcs-register-new",
@@ -134,19 +134,11 @@ export const edcsLiveTour: LiveTourDefinition = {
     },
     {
       id: "edcs-sample-revision-how",
-      path: SAMPLE,
-      entryPath: SAMPLE,
-      target: "edcs-sample-revision-how",
-      title: "This step: where a revision starts",
-      body: "A revision is a separate request. It is a different form from create. Start on the register, on a document that is already published. Open that row's Actions and choose Submit revision. You can also open the document and click Submit revision. The next step is the form that opens.",
-    },
-    {
-      id: "edcs-sample-revision",
-      path: SAMPLE,
-      entryPath: SAMPLE,
-      target: "edcs-sample-revision",
-      title: "This step: the revision form",
-      body: "The line at the top is the document you picked. You do not retype the title, type, department, or document number. You fill Proposed Effective date, Details of change, Reason for change, Reviewers, and the new PDF. Submit request files it. You then open that request from EDCS → Approvals. It stays Pending until Approve publishes the new revision.",
+      path: "/documents/controlled/register",
+      entryPath: "/documents/controlled/register",
+      target: "edcs-register-list",
+      title: "This step: file a revision on the register",
+      body: "You are back on the register. A revision does not continue on the create form. Open a published row, then Actions, then Submit revision. You can also open the document and click Submit revision. That form asks for Proposed Effective date, Details of change, Reason for change, Reviewers, and the new PDF. Title, type, department, and the document number stay on this row. Submit request files it. Open that request from EDCS → Approvals. It stays Pending until Approve publishes the new revision.",
     },
     {
       id: "edcs-files",
