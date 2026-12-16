@@ -433,12 +433,41 @@
       const targetTime = Date.now() + 5 * 60 * 1000;
       const pad = (num) => String(num).padStart(2, "0");
 
+      let entering = false;
+
+      async function siteIsUp() {
+        const response = await fetch(window.location.pathname + window.location.search, {
+          cache: "no-store",
+          headers: { Accept: "text/html" },
+        });
+        if (!response.ok) return false;
+        const powered = (response.headers.get("x-powered-by") || "").toLowerCase();
+        if (powered.includes("next")) return true;
+        const text = await response.text();
+        return !text.includes('id="maintenanceScreen"');
+      }
+
+      async function enterIfUp() {
+        if (entering) return false;
+        try {
+          if (await siteIsUp()) {
+            entering = true;
+            window.location.reload();
+            return true;
+          }
+        } catch (error) {
+          return false;
+        }
+        return false;
+      }
+
       function updateCountdown() {
         const remaining = targetTime - Date.now();
 
         if (remaining <= 0) {
-          countdownEl.innerHTML = '<span class="status-pill" style="margin:0;">Finalizing checks — refresh shortly</span>';
+          countdownEl.innerHTML = '<span class="status-pill" style="margin:0;">Checking if the site is back</span>';
           clearInterval(timerInterval);
+          enterIfUp();
           return;
         }
 
@@ -454,6 +483,8 @@
 
       updateCountdown();
       const timerInterval = setInterval(updateCountdown, 1000);
+      setInterval(enterIfUp, 5000);
+      enterIfUp();
 
       let feedbackTimeout;
       refreshBtn.addEventListener("click", () => {
@@ -464,13 +495,13 @@
         const label = refreshBtn.querySelector("span");
         label.textContent = "Checking...";
         refreshBtn.disabled = true;
-
         clearTimeout(feedbackTimeout);
         statusFeedback.classList.remove("is-visible");
 
-        setTimeout(() => {
+        enterIfUp().then((opened) => {
           label.textContent = "Check Status";
           refreshBtn.disabled = false;
+          if (opened) return;
 
           const now = new Date().toLocaleTimeString([], {
             hour: "2-digit",
@@ -479,11 +510,10 @@
           });
           statusFeedback.textContent = "Maintenance still in progress — last checked at " + now;
           statusFeedback.classList.add("is-visible");
-
           feedbackTimeout = setTimeout(() => {
             statusFeedback.classList.remove("is-visible");
           }, 4500);
-        }, 700);
+        });
       });
     });
   </script>
