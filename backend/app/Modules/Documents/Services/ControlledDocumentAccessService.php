@@ -45,6 +45,10 @@ final class ControlledDocumentAccessService
             return true;
         }
 
+        if ($this->isDepartmentScopedRole($user, $policy)) {
+            return $this->documentMatchesDepartmentScope($user, $document);
+        }
+
         if ($this->shouldScopeToOwnDocuments($user, $policy)) {
             if (in_array((string) $document->status, ControlledDocumentStatus::obsoleteValues(), true)) {
                 return true;
@@ -78,6 +82,12 @@ final class ControlledDocumentAccessService
             return;
         }
 
+        if ($this->isDepartmentScopedRole($user, $policy)) {
+            $this->applyDepartmentScope($query, $user);
+
+            return;
+        }
+
         if ($this->shouldScopeToOwnDocuments($user, $policy)) {
             $this->applyOwnDocumentsScope($query, $user);
 
@@ -99,9 +109,8 @@ final class ControlledDocumentAccessService
     }
 
     /**
-     * Authors see only documents they created or revised.
-     * A read-only viewer role does not open the rest of the register.
-     * Approvers, controllers, and admins still see every document.
+     * Fallback when a role is marked own-only and is not department-scoped.
+     * Viewing and author roles are department-scoped before this runs.
      */
     private function shouldScopeToOwnDocuments(TenantUser $user, ControlledDocumentAccessPolicy $policy): bool
     {
@@ -167,13 +176,8 @@ final class ControlledDocumentAccessService
      */
     private function resolveAllowedDepartments(TenantUser $user, ControlledDocumentAccessPolicy $policy): ?array
     {
-        if ($this->isDepartmentScopedViewer($user, $policy)) {
-            $profile = trim((string) ($user->department ?? ''));
-            if ($profile === '') {
-                return [];
-            }
-
-            return ControlledDocumentViewerDepartment::filterValues($profile, $this->departmentCatalog());
+        if ($this->isDepartmentScopedRole($user, $policy)) {
+            return $this->departmentFilterValues($user);
         }
 
         if ($policy->roleDepartmentMap === []) {
@@ -193,14 +197,18 @@ final class ControlledDocumentAccessService
     }
 
     /**
-     * A viewing role sees one department: the department on that person.
+     * Viewing and author roles see one department: the department on that person.
      * Approvers, controllers, and admins still see the whole register.
      */
-    private function isDepartmentScopedViewer(TenantUser $user, ControlledDocumentAccessPolicy $policy): bool
+    private function isDepartmentScopedRole(TenantUser $user, ControlledDocumentAccessPolicy $policy): bool
     {
         $userRoles = $user->getRoleNames()->map(static fn ($role): string => (string) $role)->all();
-        $viewingRoles = array_values(array_unique(array_merge(['dcf_viewer'], $policy->viewerRoles)));
-        if (count(array_intersect($userRoles, $viewingRoles)) === 0) {
+        $scopedRoles = array_values(array_unique(array_merge(
+            ['dcf_viewer', 'dcf_author'],
+            $policy->viewerRoles,
+            $policy->ownOnlyRoles,
+        )));
+        if (count(array_intersect($userRoles, $scopedRoles)) === 0) {
             return false;
         }
 
@@ -208,9 +216,49 @@ final class ControlledDocumentAccessService
             $policy->fullAccessRoles,
             ['dcf_approver', 'dcf_controller', 'dcf_admin', 'document_controller', 'quality_manager'],
         )));
-        $broaderRoles = array_values(array_diff($broaderRoles, $viewingRoles));
+        $broaderRoles = array_values(array_diff($broaderRoles, $scopedRoles));
 
         return count(array_intersect($userRoles, $broaderRoles)) === 0;
+    }
+
+    /**
+     * @param  Builder<ControlledDocument>  $query
+     */
+    private function applyDepartmentScope(Builder $query, TenantUser $user): void
+    {
+        $allowed = $this->departmentFilterValues($user);
+        if ($allowed === []) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $query->whereIn('department', $allowed);
+    }
+
+    private function documentMatchesDepartmentScope(TenantUser $user, ControlledDocument $document): bool
+    {
+        $allowed = $this->departmentFilterValues($user);
+        if ($allowed === []) {
+            return false;
+        }
+
+        $department = trim((string) ($document->department ?? ''));
+
+        return $department !== '' && in_array($department, $allowed, true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function departmentFilterValues(TenantUser $user): array
+    {
+        $profile = trim((string) ($user->department ?? ''));
+        if ($profile === '') {
+            return [];
+        }
+
+        return ControlledDocumentViewerDepartment::filterValues($profile, $this->departmentCatalog());
     }
 
     /**

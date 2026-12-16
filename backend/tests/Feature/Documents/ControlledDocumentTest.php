@@ -439,24 +439,50 @@ CSV;
             ->assertJsonPath('data.drafts.href', '/documents/controlled/drafts');
     }
 
-    public function test_author_with_viewer_role_sees_only_documents_they_created(): void
+    public function test_author_sees_only_documents_in_their_department(): void
     {
         tenancy()->initialize($this->testTenant);
+
+        $set = EApprovalMasterDataSet::query()->create([
+            'id' => (string) Str::uuid(),
+            'key' => 'departments',
+            'name' => 'Departments',
+            'status' => 'active',
+        ]);
+        EApprovalMasterDataRow::query()->create([
+            'id' => (string) Str::uuid(),
+            'set_id' => $set->id,
+            'code' => 'PID',
+            'label' => 'Project Implementation Department',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        EApprovalMasterDataRow::query()->create([
+            'id' => (string) Str::uuid(),
+            'set_id' => $set->id,
+            'code' => 'QMS',
+            'label' => 'Quality Management System',
+            'sort_order' => 2,
+            'is_active' => true,
+        ]);
 
         $author = TenantUser::query()->create([
             'name' => 'Demetrio Pilar',
             'email' => 'pid.author@test.localhost',
             'password' => 'password',
             'is_active' => true,
+            'department' => 'Project Implementation',
         ]);
-        $author->assignRole(['dcf_viewer', 'dcf_author']);
+        $author->assignRole('dcf_author');
 
         $this->makeControlledDocument('ATC-PID-P-001', 'PID procedure', [
-            'created_by_id' => $author->id,
+            'department' => 'Project Implementation Department',
+            'created_by_id' => $this->testTenantAdmin->id,
             'published_at' => now(),
         ]);
         $this->makeControlledDocument('ATC-QMS-P-001', 'Quality policy', [
-            'created_by_id' => $this->testTenantAdmin->id,
+            'department' => 'Quality Management System',
+            'created_by_id' => $author->id,
             'published_at' => now(),
         ]);
 
@@ -468,6 +494,13 @@ CSV;
             ->assertOk()
             ->assertJsonPath('data.counts.published', 1)
             ->assertJsonPath('data.counts.total', 1);
+
+        $this->actingAs($author, 'sanctum')
+            ->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/documents/controlled')
+            ->assertOk()
+            ->assertJsonPath('data.documents.total', 1)
+            ->assertJsonPath('data.documents.data.0.document_code', 'ATC-PID-P-001');
     }
 
     public function test_viewer_sees_only_documents_in_their_department(): void

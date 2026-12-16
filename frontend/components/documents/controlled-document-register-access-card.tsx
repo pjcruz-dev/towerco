@@ -136,7 +136,7 @@ export function ControlledDocumentRegisterAccessCard({ startOpen = false }: { st
                 />
               </div>
               <div className="space-y-2 md:col-span-2">
-                <Label htmlFor="cd-register-own-roles">Own documents only roles</Label>
+                <Label htmlFor="cd-register-own-roles">Department-scoped roles</Label>
                 <Input
                   id="cd-register-own-roles"
                   value={editor.ownOnlyRoles}
@@ -144,10 +144,8 @@ export function ControlledDocumentRegisterAccessCard({ startOpen = false }: { st
                   onChange={(event) => patch({ ownOnlyRoles: event.target.value })}
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  These roles only see documents they created or revised (default:{" "}
-                  <code className="rounded bg-muted px-1">dcf_author</code>). A{" "}
-                  <code className="rounded bg-muted px-1">dcf_viewer</code> sees only the department on their
-                  profile. Approvers and controllers still see the whole register.
+                  A viewer or an author sees only the department on their profile. Approvers and
+                  controllers still see the whole register.
                 </p>
               </div>
             </div>
