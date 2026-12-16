@@ -90,7 +90,11 @@ final class ESiteFolderRequirementService extends AbstractDomainService
         }
 
         $excluded = ESiteFolderSiteRequirement::EXCLUDED_FROM_COMPLETION;
-        $verified = ESiteFolderSiteRequirement::STATUS_VERIFIED;
+        $filed = [
+            ESiteFolderSiteRequirement::STATUS_UPLOADED,
+            ESiteFolderSiteRequirement::STATUS_PENDING_VERIFICATION,
+            ESiteFolderSiteRequirement::STATUS_VERIFIED,
+        ];
 
         $rows = ESiteFolderSiteRequirement::query()
             ->join('esf_register_items', 'esf_register_items.code', '=', 'esf_site_requirements.register_code')
@@ -99,8 +103,8 @@ final class ESiteFolderRequirementService extends AbstractDomainService
             ->groupBy('esf_site_requirements.esf_site_id')
             ->select('esf_site_requirements.esf_site_id')
             ->selectRaw(
-                'SUM(CASE WHEN esf_site_requirements.status = ? THEN 1 ELSE 0 END) as verified_count',
-                [$verified],
+                'SUM(CASE WHEN esf_site_requirements.status IN (?, ?, ?) THEN 1 ELSE 0 END) as filed_count',
+                $filed,
             )
             ->selectRaw(
                 'SUM(CASE WHEN esf_site_requirements.status NOT IN (?, ?) THEN 1 ELSE 0 END) as applicable_count',
@@ -111,9 +115,9 @@ final class ESiteFolderRequirementService extends AbstractDomainService
         $map = [];
         foreach ($rows as $row) {
             $applicable = (int) $row->applicable_count;
-            $verifiedCount = (int) $row->verified_count;
+            $filedCount = (int) $row->filed_count;
             $map[(string) $row->esf_site_id] = $applicable > 0
-                ? (int) round($verifiedCount * 100 / $applicable)
+                ? (int) round($filedCount * 100 / $applicable)
                 : 0;
         }
 
@@ -176,8 +180,9 @@ final class ESiteFolderRequirementService extends AbstractDomainService
             $counts['applicable']++;
         }
 
+        $filed = $counts['verified'] + $counts['uploaded'];
         $counts['percent'] = $counts['applicable'] > 0
-            ? (int) round($counts['verified'] * 100 / $counts['applicable'])
+            ? (int) round($filed * 100 / $counts['applicable'])
             : 0;
 
         return $counts;

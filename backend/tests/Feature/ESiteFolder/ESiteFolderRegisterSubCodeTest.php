@@ -152,6 +152,10 @@ final class ESiteFolderRegisterSubCodeTest extends TestCase
             ->assertCreated();
 
         $this->storePdf($siteId, 'D94', 'PLAN')->assertCreated();
+        $shown = $this->actingAsTenantAdmin()->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/esitefolder/sites/'.$siteId);
+        $shown->assertOk();
+        $this->assertGreaterThan(0, $shown->json('data.completion_percent'));
         $this->storePdf($siteId, 'D94', 'PLAN')->assertCreated();
         $this->storePdf($siteId, 'D94', 'DOH')->assertCreated();
 

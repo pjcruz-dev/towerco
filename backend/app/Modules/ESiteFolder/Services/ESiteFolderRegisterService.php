@@ -19,6 +19,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -102,6 +103,79 @@ final class ESiteFolderRegisterService extends AbstractDomainService
     }
 
     /**
+     * A stored milestone wins. Otherwise the site sits on the first stage that still needs a file.
+     *
+     * @param  Collection<int, ESiteFolderSite>  $sites
+     * @param  Collection<int, ESiteFolderRegisterItem>  $items
+     * @param  array<string, array<string, string>>  $statusBySite
+     * @return array{0: array<int, list<array<string, string>>>, 1: list<array<string, string>>}
+     */
+    private function placeSites(Collection $sites, Collection $items, array $statusBySite): array
+    {
+        $byMilestone = $items->where('scope', 'site')->groupBy(static fn (ESiteFolderRegisterItem $item): int => (int) $item->milestone);
+        $filed = [
+            ESiteFolderSiteRequirement::STATUS_UPLOADED,
+            ESiteFolderSiteRequirement::STATUS_PENDING_VERIFICATION,
+            ESiteFolderSiteRequirement::STATUS_VERIFIED,
+        ];
+        $placed = [];
+        $unplaced = [];
+
+        foreach ($sites as $site) {
+            $card = [
+                'id' => (string) $site->id,
+                'anchor_site_id' => (string) $site->anchor_site_id,
+                'status' => (string) $site->status,
+            ];
+            $stored = $site->current_milestone;
+            if ($stored !== null && (int) $stored >= 1 && (int) $stored <= 7) {
+                $placed[(int) $stored][] = $card;
+
+                continue;
+            }
+
+            $stage = null;
+            $lastApplicable = null;
+            foreach ($byMilestone as $number => $stageItems) {
+                $open = false;
+                $applicable = false;
+                foreach ($stageItems as $item) {
+                    $status = $statusBySite[(string) $site->id][(string) $item->code] ?? null;
+                    if ($status === ESiteFolderSiteRequirement::STATUS_PENDING_VERIFICATION) {
+                        $status = ESiteFolderSiteRequirement::STATUS_UPLOADED;
+                    }
+                    if ($status === null) {
+                        $status = $item->applies_to === 'All' || str_starts_with((string) $item->applies_to, 'All (')
+                            ? ESiteFolderSiteRequirement::STATUS_PENDING_UPLOAD
+                            : ESiteFolderSiteRequirement::STATUS_UNCONFIRMED;
+                    }
+                    if (in_array($status, ESiteFolderSiteRequirement::EXCLUDED_FROM_COMPLETION, true)) {
+                        continue;
+                    }
+                    $applicable = true;
+                    $lastApplicable = (int) $number;
+                    if (! in_array($status, $filed, true)) {
+                        $open = true;
+                    }
+                }
+                if ($applicable && $open) {
+                    $stage = (int) $number;
+                    break;
+                }
+            }
+            $stage ??= $lastApplicable;
+            if ($stage === null) {
+                $unplaced[] = $card;
+
+                continue;
+            }
+            $placed[$stage][] = $card;
+        }
+
+        return [$placed, $unplaced];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function overview(): array
@@ -114,22 +188,7 @@ final class ESiteFolderRegisterService extends AbstractDomainService
             $statusBySite[(string) $requirement->esf_site_id][(string) $requirement->register_code] = (string) $requirement->status;
         }
 
-        $placed = [];
-        $unplaced = [];
-        foreach ($sites as $site) {
-            $card = [
-                'id' => (string) $site->id,
-                'anchor_site_id' => (string) $site->anchor_site_id,
-                'status' => (string) $site->status,
-            ];
-            $milestone = $site->current_milestone;
-            if ($milestone === null || (int) $milestone < 1 || (int) $milestone > 7) {
-                $unplaced[] = $card;
-
-                continue;
-            }
-            $placed[(int) $milestone][] = $card;
-        }
+        [$placed, $unplaced] = $this->placeSites($sites, $items, $statusBySite);
 
         $milestones = [];
         $filedTotal = 0;
@@ -191,6 +250,9 @@ final class ESiteFolderRegisterService extends AbstractDomainService
                 : $filed + $waiting;
             $progress = $kind === 'event' ? $added : $filed;
             $percent = $denominator > 0 ? (int) round($progress * 100 / $denominator) : 0;
+            if ($progress > 0 && $percent < 1) {
+                $percent = 1;
+            }
             $filedTotal += $filed;
             $waitingTotal += $waiting;
 
