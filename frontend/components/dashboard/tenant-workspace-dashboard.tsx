@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 
-import { AwaitingMeHub } from "@/components/dashboard/awaiting-me-hub";
+import { AwaitingMeHub, awaitingModuleCount } from "@/components/dashboard/awaiting-me-hub";
 import { ConfigurableModulePageHeader } from "@/components/dashboard/configurable-module-page-header";
 import { DashboardBoardSkeleton } from "@/components/dashboard/dashboard-board-skeleton";
 import { DashboardLayoutToolbar } from "@/components/dashboard/dashboard-layout-toolbar";
@@ -62,7 +62,7 @@ function formatActivityTime(iso: string | null): string {
 function RecentActivityPanel({ items }: { items: WorkspaceDashboardActivity[] }) {
   return (
     <section className="rounded-xl border bg-card p-4 shadow-sm">
-      <h2 className="text-base font-medium text-foreground">Recent activity</h2>
+      <h2 className="text-sm font-medium text-foreground">Recent activity</h2>
       <p className="mt-1 text-xs text-muted-foreground">
         Latest notifications and workflow updates for your account.
       </p>
@@ -113,7 +113,31 @@ function RecentActivityPanel({ items }: { items: WorkspaceDashboardActivity[] })
   );
 }
 
-function WorkspaceAppCards() {
+const appCopy: Record<string, string> = {
+  e_approval: "Approvals and workflows",
+  ticketing: "IT and facility queue",
+  document_register: "Controlled documents",
+  doc_extract: "Document capture",
+  esitefolder: "Site document libraries",
+  asset_management: "Company assets",
+  dynamic_entities: "Records",
+};
+
+function appStatus(id: string, items: { module: string }[]): string | null {
+  if (id === "e_approval") {
+    const count = awaitingModuleCount(items, "e_approval");
+    if (count === 0) return "Nothing waiting";
+    return count === 1 ? "1 awaiting approval" : `${count} awaiting approval`;
+  }
+  if (id === "ticketing") {
+    const count = awaitingModuleCount(items, "ticketing");
+    if (count === 0) return "No open tickets";
+    return count === 1 ? "1 open" : `${count} open`;
+  }
+  return null;
+}
+
+function WorkspaceAppCards({ items }: { items: { module: string }[] }) {
   const { catalogGroups } = useWorkspaceNavGroups();
   const apps = moduleShellLinksFromGroups(catalogGroups);
   if (apps.length === 0) {
@@ -122,23 +146,65 @@ function WorkspaceAppCards() {
 
   return (
     <section>
-      <h2 className="text-base font-medium text-foreground">Your apps</h2>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Open an app to land on its dashboard. The sidebar then shows only that app.
-      </p>
-      <ul className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {apps.map((app) => (
-          <li key={app.id}>
-            <Link
-              href={app.homeHref}
-              className="flex h-full flex-col rounded-xl border border-border bg-card p-4 shadow-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <span className="text-sm font-medium text-foreground">{app.title}</span>
-              <span className="mt-1 text-xs text-muted-foreground">Opens the {app.title} dashboard</span>
-            </Link>
-          </li>
-        ))}
+      <h2 className="text-sm font-medium text-foreground">Your apps</h2>
+      <p className="mt-0.5 text-xs text-muted-foreground">Open an app. The sidebar then shows only that app.</p>
+      <ul className="mt-3 grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(205px, 1fr))" }}>
+        {apps.map((app) => {
+          const Icon = app.icon;
+          const status = appStatus(app.id, items);
+          return (
+            <li key={app.id}>
+              <Link
+                href={app.homeHref}
+                className="flex h-full flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-sm outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span>
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-muted text-foreground">
+                    <Icon className="h-4 w-4" aria-hidden />
+                  </span>
+                  <span className="mt-3 block text-sm font-medium text-foreground">{app.title}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    {appCopy[app.id] ?? `Open ${app.title}`}
+                  </span>
+                </span>
+                {status ? (
+                  <span className="mt-3 inline-flex w-fit rounded-md border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-foreground tabular-nums">
+                    {status}
+                  </span>
+                ) : null}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
+    </section>
+  );
+}
+
+function QueueMix({ items }: { items: { module: string }[] }) {
+  const tickets = awaitingModuleCount(items, "ticketing");
+  const forms = awaitingModuleCount(items, "e_approval");
+  const total = tickets + forms;
+  const ticketPct = total > 0 ? Math.round((tickets / total) * 100) : 0;
+  const formPct = total > 0 ? 100 - ticketPct : 0;
+
+  return (
+    <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
+      <h2 className="text-sm font-medium text-foreground">Queue</h2>
+      <p className="mt-0.5 text-xs text-muted-foreground">Tickets and approvals waiting on you.</p>
+      <p className="mt-3 text-xs text-muted-foreground">
+        <span className="font-medium text-foreground tabular-nums">{tickets}</span> tickets
+        <span className="px-1.5">·</span>
+        <span className="font-medium text-foreground tabular-nums">{forms}</span> approvals
+      </p>
+      <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-muted">
+        <div className="h-full bg-amber-500" style={{ width: `${ticketPct}%` }} />
+        <div className="h-full bg-foreground/70" style={{ width: `${formPct}%` }} />
+      </div>
+      <div className="mt-2 flex gap-4 text-[11px] text-muted-foreground">
+        <span>Ticketing</span>
+        <span>E-Forms</span>
+      </div>
     </section>
   );
 }
@@ -281,7 +347,7 @@ export function TenantWorkspaceDashboard() {
         )}
       />
 
-      <WorkspaceAppCards />
+      <WorkspaceAppCards items={dashboard.awaiting_me?.items ?? []} />
 
       {dashboard.quick_links.length > 0 && !editing && !showSkeleton ? (
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium">
@@ -299,7 +365,7 @@ export function TenantWorkspaceDashboard() {
 
       {showSkeleton ? (
         <DashboardBoardSkeleton layout={layout} defaultEnabledIds={[...DEFAULT_ENABLED_IDS]} />
-      ) : (
+      ) : editing ? (
         <DashboardWidgetBoard
           widgets={catalogBoardWidgets}
           order={layout.widgetOrder}
@@ -311,6 +377,19 @@ export function TenantWorkspaceDashboard() {
           data={normalizedData}
           {...boardHandlers}
         />
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-8">
+            <AwaitingMeHub
+              total={dashboard.awaiting_me?.total ?? 0}
+              items={dashboard.awaiting_me?.items ?? []}
+            />
+          </div>
+          <div className="space-y-5 lg:col-span-4">
+            <QueueMix items={dashboard.awaiting_me?.items ?? []} />
+            <RecentActivityPanel items={dashboard.recent_activity} />
+          </div>
+        </div>
       )}
 
       {isError ? (

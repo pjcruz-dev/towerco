@@ -342,7 +342,7 @@ export const DOC_EXTRACT_TEMPLATES_PAGE_CHROME: PageChromeDefaults = {
 
 export const WORKSPACE_DASHBOARD_PAGE_CHROME: PageChromeDefaults = {
   title: "Dashboard",
-  description: "Work waiting on you. Open an app to see only that module.",
+  description: "Work waiting on you. Open an app, or work the queue.",
   actions: [
     { id: "customize", label: "Customize", hideable: false },
     { id: "refresh", label: "Refresh", hideable: true },
