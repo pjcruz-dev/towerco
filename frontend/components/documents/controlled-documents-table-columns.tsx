@@ -28,6 +28,8 @@ export function createControlledDocumentsTableColumns(options: {
   canCorrect: boolean;
   onOpen: (documentId: string) => void;
   onEdit: (documentId: string) => void;
+  /** Open the first row menu and mark Submit revision for the tour. */
+  revealRevisionMenu?: boolean;
 }): ColumnDef<ControlledDocumentRow>[] {
   return [
     createTextColumn("document_code", "Code", (row) => roleCell("document_code", "Code", row.document_code), {
@@ -134,6 +136,7 @@ export function createControlledDocumentsTableColumns(options: {
         <DocumentRegisterRoleFieldFrame fieldName="actions" fieldLabel="Actions" menu="actions">
         <div data-help={row.index === 0 ? "edcs-register-actions" : undefined}>
         <RowActionsMenu
+          open={options.revealRevisionMenu && row.index === 0 && Boolean(revisionHref) ? true : undefined}
           items={[
             {
               key: "open",
@@ -151,6 +154,7 @@ export function createControlledDocumentsTableColumns(options: {
               label: "Submit revision",
               hidden: !revisionHref,
               href: revisionHref ?? undefined,
+              helpId: options.revealRevisionMenu && row.index === 0 ? "edcs-revision-menu" : undefined,
             },
           ]}
         />

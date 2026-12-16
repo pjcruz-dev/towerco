@@ -36,6 +36,7 @@ export type RowActionItem =
       destructive?: boolean;
       icon?: ReactNode;
       hidden?: boolean;
+      helpId?: string;
     }
   | {
       type: "separator";
@@ -58,6 +59,8 @@ type Props = {
   className?: string;
   /** Optional primary control shown before the kebab (e.g. Manage). */
   leading?: ReactNode;
+  /** Keep the menu open. Used while a tour step points at an item inside it. */
+  open?: boolean;
 };
 
 export function RowActionsMenu({
@@ -67,6 +70,7 @@ export function RowActionsMenu({
   label = "More actions",
   className,
   leading,
+  open,
 }: Props) {
   const visible = items.filter((item) => !item.hidden);
   if (visible.length === 0 && !leading) {
@@ -80,7 +84,7 @@ export function RowActionsMenu({
     >
       {leading}
       {visible.length > 0 ? (
-        <DropdownMenu>
+        <DropdownMenu {...(open === undefined ? {} : { open, onOpenChange: () => undefined })}>
           <DropdownMenuTrigger
             disabled={disabled}
             render={
@@ -133,6 +137,7 @@ export function RowActionsMenu({
                       closeOnClick
                       target="_blank"
                       rel="noopener noreferrer"
+                      data-help={item.helpId}
                     >
                       {item.icon}
                       {item.label}
@@ -144,6 +149,7 @@ export function RowActionsMenu({
                   <DropdownMenuLinkItem
                     key={item.key}
                     closeOnClick
+                    data-help={item.helpId}
                     render={<Link href={item.href} prefetch={false} />}
                   >
                     {item.icon}

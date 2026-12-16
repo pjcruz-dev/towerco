@@ -36,28 +36,16 @@ function TourRevisionInner() {
     <div className="mx-auto max-w-3xl space-y-4">
       <LiveProductTourHost />
       <p className="rounded-lg border border-dashed border-sky-300 bg-sky-50/80 px-3 py-2 text-xs text-sky-950 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100">
-        This sample is how a revision is filed. It starts from a published row on the register. Nothing here is saved.
+        This is the form that opens after Submit revision, which you choose from the row menu on the register. Nothing here is saved.
       </p>
 
       <header className="space-y-1">
-        <p className="text-xs font-medium text-muted-foreground">Revision</p>
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">Submit revision</h1>
+        <p className="text-xs font-medium text-muted-foreground">The form that opens</p>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Revision request</h1>
+        <p className="text-sm text-muted-foreground">
+          This opens after you choose Submit revision in the row menu on the register.
+        </p>
       </header>
-
-      <section data-help="edcs-revision-menu" className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm">
-        <h2 className="text-sm font-medium text-foreground">On the published row</h2>
-        <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border px-3 py-3">
-          <div>
-            <p className="font-mono text-xs tabular-nums text-foreground">ATC-FAD-P-001</p>
-            <p className="text-sm text-foreground">PCF and CRF Replenishment Report</p>
-            <p className="text-xs text-muted-foreground">Published</p>
-          </div>
-          <div className="w-44 rounded-md border border-border bg-popover p-1 shadow-sm">
-            <p className="rounded-md px-2 py-1.5 text-sm text-foreground">Open</p>
-            <p className="rounded-md bg-muted px-2 py-1.5 text-sm font-medium text-foreground">Submit revision</p>
-          </div>
-        </div>
-      </section>
 
       <section data-help="edcs-revision-picked" className="rounded-xl border border-border bg-muted/30 px-4 py-3">
         <p className="text-xs font-medium text-muted-foreground">Already on the register</p>
