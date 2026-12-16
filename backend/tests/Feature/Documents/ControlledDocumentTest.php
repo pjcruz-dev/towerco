@@ -17,6 +17,8 @@ use App\Modules\EApproval\Models\EApprovalAttachment;
 use App\Modules\EApproval\Models\EApprovalForm;
 use App\Modules\EApproval\Models\EApprovalFormField;
 use App\Modules\EApproval\Models\EApprovalFormValue;
+use App\Modules\EApproval\Models\EApprovalMasterDataRow;
+use App\Modules\EApproval\Models\EApprovalMasterDataSet;
 use App\Modules\EApproval\Models\EApprovalRequestApproval;
 use App\Modules\EApproval\Models\EApprovalSubmission;
 use App\Modules\EApproval\Models\EApprovalWorkflowStep;
@@ -466,6 +468,70 @@ CSV;
             ->assertOk()
             ->assertJsonPath('data.counts.published', 1)
             ->assertJsonPath('data.counts.total', 1);
+    }
+
+    public function test_viewer_sees_only_documents_in_their_department(): void
+    {
+        tenancy()->initialize($this->testTenant);
+
+        $set = EApprovalMasterDataSet::query()->create([
+            'id' => (string) Str::uuid(),
+            'key' => 'departments',
+            'name' => 'Departments',
+            'status' => 'active',
+        ]);
+        EApprovalMasterDataRow::query()->create([
+            'id' => (string) Str::uuid(),
+            'set_id' => $set->id,
+            'code' => 'FAD',
+            'label' => 'Financial Accounting Department',
+            'sort_order' => 1,
+            'is_active' => true,
+        ]);
+        EApprovalMasterDataRow::query()->create([
+            'id' => (string) Str::uuid(),
+            'set_id' => $set->id,
+            'code' => 'QMS',
+            'label' => 'Quality Management System',
+            'sort_order' => 2,
+            'is_active' => true,
+        ]);
+
+        $viewer = TenantUser::query()->create([
+            'name' => 'Finance Viewer',
+            'email' => 'finance.viewer@test.localhost',
+            'password' => 'password',
+            'is_active' => true,
+            'department' => 'Finance and Accounting',
+        ]);
+        $viewer->assignRole('dcf_viewer');
+
+        $this->makeControlledDocument('ATC-FAD-P-001', 'Finance procedure', [
+            'department' => 'Financial Accounting Department',
+            'created_by_id' => $this->testTenantAdmin->id,
+            'published_at' => now(),
+        ]);
+        $this->makeControlledDocument('ATC-QMS-P-001', 'Quality policy', [
+            'department' => 'Quality Management System',
+            'created_by_id' => $this->testTenantAdmin->id,
+            'published_at' => now(),
+        ]);
+
+        tenancy()->end();
+
+        $this->actingAs($viewer, 'sanctum')
+            ->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/documents/controlled/overview')
+            ->assertOk()
+            ->assertJsonPath('data.counts.total', 1)
+            ->assertJsonPath('data.counts.published', 1);
+
+        $this->actingAs($viewer, 'sanctum')
+            ->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/documents/controlled')
+            ->assertOk()
+            ->assertJsonPath('data.documents.total', 1)
+            ->assertJsonPath('data.documents.data.0.document_code', 'ATC-FAD-P-001');
     }
 
     public function test_index_filters_by_review_file_effective_date_and_keeps_status_counts(): void

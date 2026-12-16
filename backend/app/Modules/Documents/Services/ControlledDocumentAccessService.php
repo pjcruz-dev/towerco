@@ -7,8 +7,11 @@ namespace App\Modules\Documents\Services;
 use App\Modules\Documents\Models\ControlledDocument;
 use App\Modules\Documents\Support\ControlledDocumentAccessPolicy;
 use App\Modules\Documents\Support\ControlledDocumentStatus;
+use App\Modules\Documents\Support\ControlledDocumentViewerDepartment;
+use App\Modules\EApproval\Models\EApprovalMasterDataSet;
 use App\Modules\Identity\Models\TenantUser;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Schema;
 
 final class ControlledDocumentAccessService
 {
@@ -164,6 +167,15 @@ final class ControlledDocumentAccessService
      */
     private function resolveAllowedDepartments(TenantUser $user, ControlledDocumentAccessPolicy $policy): ?array
     {
+        if ($this->isDepartmentScopedViewer($user, $policy)) {
+            $profile = trim((string) ($user->department ?? ''));
+            if ($profile === '') {
+                return [];
+            }
+
+            return ControlledDocumentViewerDepartment::filterValues($profile, $this->departmentCatalog());
+        }
+
         if ($policy->roleDepartmentMap === []) {
             return null;
         }
@@ -178,6 +190,56 @@ final class ControlledDocumentAccessService
         }
 
         return array_values(array_unique($allowed));
+    }
+
+    /**
+     * A viewing role sees one department: the department on that person.
+     * Approvers, controllers, and admins still see the whole register.
+     */
+    private function isDepartmentScopedViewer(TenantUser $user, ControlledDocumentAccessPolicy $policy): bool
+    {
+        $userRoles = $user->getRoleNames()->map(static fn ($role): string => (string) $role)->all();
+        $viewingRoles = array_values(array_unique(array_merge(['dcf_viewer'], $policy->viewerRoles)));
+        if (count(array_intersect($userRoles, $viewingRoles)) === 0) {
+            return false;
+        }
+
+        $broaderRoles = array_values(array_unique(array_merge(
+            $policy->fullAccessRoles,
+            ['dcf_approver', 'dcf_controller', 'dcf_admin', 'document_controller', 'quality_manager'],
+        )));
+        $broaderRoles = array_values(array_diff($broaderRoles, $viewingRoles));
+
+        return count(array_intersect($userRoles, $broaderRoles)) === 0;
+    }
+
+    /**
+     * @return list<array{code: string, label: string}>
+     */
+    private function departmentCatalog(): array
+    {
+        if (! Schema::connection('tenant')->hasTable('e_approval_master_data_sets')) {
+            return [];
+        }
+
+        $set = EApprovalMasterDataSet::query()
+            ->where('key', 'departments')
+            ->where('status', 'active')
+            ->first();
+        if ($set === null) {
+            return [];
+        }
+
+        return $set->rows()
+            ->where('is_active', true)
+            ->get(['code', 'label'])
+            ->map(static function ($row): array {
+                return [
+                    'code' => trim((string) $row->code),
+                    'label' => trim((string) $row->label),
+                ];
+            })
+            ->all();
     }
 
     private function passesRoleGate(TenantUser $user, ControlledDocumentAccessPolicy $policy): bool

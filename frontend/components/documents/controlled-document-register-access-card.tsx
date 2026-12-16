@@ -145,8 +145,9 @@ export function ControlledDocumentRegisterAccessCard({ startOpen = false }: { st
                 />
                 <p className="text-[11px] text-muted-foreground">
                   These roles only see documents they created or revised (default:{" "}
-                  <code className="rounded bg-muted px-1">dcf_author</code>). Broader roles like viewer / approver /
-                  controller still see more.
+                  <code className="rounded bg-muted px-1">dcf_author</code>). A{" "}
+                  <code className="rounded bg-muted px-1">dcf_viewer</code> sees only the department on their
+                  profile. Approvers and controllers still see the whole register.
                 </p>
               </div>
             </div>
