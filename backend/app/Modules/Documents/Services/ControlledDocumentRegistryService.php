@@ -171,7 +171,8 @@ final class ControlledDocumentRegistryService
      *     department?: string|null,
      *     document_type?: string|null,
      *     effective_date?: string|null,
-     *     next_review_date?: string|null
+     *     next_review_date?: string|null,
+     *     current_revision?: int
      * }  $data
      */
     public function updateDetails(ControlledDocument $document, TenantUser $actor, array $data): ControlledDocument
@@ -222,6 +223,25 @@ final class ControlledDocumentRegistryService
             if ($nextReviewDate !== $current) {
                 $changes['next_review_date'] = ['from' => $current, 'to' => $nextReviewDate];
                 $document->next_review_date = $nextReviewDate;
+            }
+        }
+        if (array_key_exists('current_revision', $data)) {
+            $nextRevision = (int) $data['current_revision'];
+            $currentRevision = (int) $document->current_revision;
+            if ($nextRevision !== $currentRevision) {
+                $taken = $document->revisions()->where('revision_number', $nextRevision)->exists();
+                if ($taken) {
+                    throw ValidationException::withMessages([
+                        'current_revision' => [__('Revision :number is already on this document.', ['number' => $nextRevision])],
+                    ]);
+                }
+                $live = $document->revisions()->where('revision_number', $currentRevision)->first();
+                if ($live !== null) {
+                    $live->revision_number = $nextRevision;
+                    $live->save();
+                }
+                $changes['current_revision'] = ['from' => $currentRevision, 'to' => $nextRevision];
+                $document->current_revision = $nextRevision;
             }
         }
         if ($changes === []) {

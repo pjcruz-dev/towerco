@@ -443,7 +443,7 @@ export type ControlledDocumentCorrection = {
   department: string;
   document_type: string;
   effective_date: string;
-  next_review_date: string;
+  current_revision: number;
 };
 
 export async function updateControlledDocument(
@@ -457,7 +457,7 @@ export async function updateControlledDocument(
       department: payload.department || null,
       document_type: payload.document_type || null,
       effective_date: payload.effective_date || null,
-      next_review_date: payload.next_review_date || null,
+      current_revision: payload.current_revision,
     },
   );
   return response.data.data;

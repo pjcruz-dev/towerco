@@ -30,6 +30,7 @@ class ControlledDocumentUpdateController extends AbstractApiController
             'document_type' => ['nullable', 'string', 'max:120'],
             'effective_date' => ['nullable', 'date'],
             'next_review_date' => ['nullable', 'date'],
+            'current_revision' => ['sometimes', 'integer', 'min:0', 'max:999'],
         ]);
 
         $updated = $registry->updateDetails($controlledDocument, $user, $data);

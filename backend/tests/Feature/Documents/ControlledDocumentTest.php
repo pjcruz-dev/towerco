@@ -27,6 +27,7 @@ use App\Modules\EApproval\Services\EApprovalDocumentSequenceService;
 use App\Modules\EApproval\Support\EApprovalSubmissionStatus;
 use App\Modules\Identity\Models\TenantUser;
 use App\Modules\Tenancy\Services\TenantRbacBaselineService;
+use App\Modules\Workspace\Models\TenantActivityLog;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -1052,6 +1053,7 @@ CSV;
             'document_type' => 'Policies and Procedures',
             'effective_date' => '2026-11-03',
             'next_review_date' => '2027-11-03',
+            'current_revision' => 2,
         ];
 
         $this->actingAs($controller, 'sanctum')
@@ -1080,6 +1082,7 @@ CSV;
             ->assertJsonPath('data.department', 'Technology and Quality Governance Office')
             ->assertJsonPath('data.title', 'IT User Access and Onboarding')
             ->assertJsonPath('data.next_review_date', '2027-11-03')
+            ->assertJsonPath('data.current_revision', 2)
             ->assertJsonPath('data.document_code', $code);
 
         tenancy()->initialize($this->testTenant);

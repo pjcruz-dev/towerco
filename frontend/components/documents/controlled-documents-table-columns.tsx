@@ -88,10 +88,6 @@ export function createControlledDocumentsTableColumns(options: {
       className: "text-muted-foreground tabular-nums",
       enableSorting: true,
     }),
-    createTextColumn("next_review_date", "Next review", (row) => roleCell("next_review_date", "Next review", row.next_review_date ?? "—"), {
-      className: "text-muted-foreground tabular-nums",
-      enableSorting: true,
-    }),
     createTextColumn(
       "aging",
       "Aging",

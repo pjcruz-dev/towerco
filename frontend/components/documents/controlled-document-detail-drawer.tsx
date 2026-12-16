@@ -79,7 +79,7 @@ function correctionFrom(doc: ControlledDocumentDetail): ControlledDocumentCorrec
     department: doc.department ?? "",
     document_type: doc.document_type ?? "",
     effective_date: doc.effective_date ?? "",
-    next_review_date: doc.next_review_date ?? "",
+    current_revision: doc.current_revision,
   };
 }
 
@@ -322,24 +322,6 @@ export function ControlledDocumentDetailDrawer({
                   icon={CalendarDays}
                   label="Effective date"
                   value={formatDisplayDate(doc.effective_date, "date") ?? doc.effective_date ?? "—"}
-                />
-                <MetaRow
-                  icon={Clock}
-                  label="Next review"
-                  value={
-                    doc.next_review_date ? (
-                      <span
-                        className={cn(
-                          doc.next_review_date < new Date().toISOString().slice(0, 10) &&
-                            statusToneClasses.warning.icon,
-                        )}
-                      >
-                        {formatDisplayDate(doc.next_review_date, "date") ?? doc.next_review_date}
-                      </span>
-                    ) : (
-                      "—"
-                    )
-                  }
                 />
               </div>
 
@@ -675,20 +657,23 @@ function RegisterCorrectionForm({
           ))}
         </datalist>
       </CorrectionField>
+      <CorrectionField label="Revision" htmlFor="cdr-edit-revision" error={fieldErrors.current_revision} required>
+        <Input
+          id="cdr-edit-revision"
+          type="number"
+          min={0}
+          max={999}
+          value={draft.current_revision}
+          aria-invalid={fieldErrors.current_revision ? true : undefined}
+          onChange={(event) => onChange({ ...draft, current_revision: Number(event.target.value) })}
+        />
+      </CorrectionField>
       <CorrectionField label="Effective date" htmlFor="cdr-edit-effective" error={fieldErrors.effective_date}>
         <DatePicker
           id="cdr-edit-effective"
           value={draft.effective_date}
           aria-invalid={fieldErrors.effective_date ? true : undefined}
           onChange={(value) => onChange({ ...draft, effective_date: value })}
-        />
-      </CorrectionField>
-      <CorrectionField label="Next review" htmlFor="cdr-edit-review" error={fieldErrors.next_review_date}>
-        <DatePicker
-          id="cdr-edit-review"
-          value={draft.next_review_date}
-          aria-invalid={fieldErrors.next_review_date ? true : undefined}
-          onChange={(value) => onChange({ ...draft, next_review_date: value })}
         />
       </CorrectionField>
       <div className="flex justify-end gap-2 pt-1">

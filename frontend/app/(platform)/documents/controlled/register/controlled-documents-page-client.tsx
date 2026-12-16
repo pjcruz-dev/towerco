@@ -54,7 +54,7 @@ const SORTABLE = [
   "department",
   "status",
   "effective_date",
-  "next_review_date",
+  "current_revision",
 ] as const;
 
 const FOCUS_RING =
