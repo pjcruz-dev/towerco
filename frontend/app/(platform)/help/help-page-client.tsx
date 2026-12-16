@@ -336,7 +336,7 @@ function EdcsTourGuideCard() {
       <p className="text-xs font-medium text-muted-foreground">Interactive</p>
       <h3 className="mt-2 text-base font-medium text-foreground">EDCS product tour</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        Create and revision are two forms. New controlled document creates one. Submit revision changes one already on the register. The sample shows both. Nothing is saved.
+        Each step names what is on screen: overview, the register, the create form, the request, then how a revision is filed. Nothing in the sample is saved.
       </p>
       <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-sky-700 dark:text-sky-400">
         <ClipboardCheck className="h-3.5 w-3.5" aria-hidden />

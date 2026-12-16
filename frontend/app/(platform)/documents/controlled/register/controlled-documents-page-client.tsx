@@ -297,6 +297,7 @@ export function ControlledDocumentsPageClient() {
           />
         </div>
 
+        <div data-help="edcs-register-list">
         <DataListCard>
           <div className="space-y-2 border-b border-border px-3 py-2">
             <div className={filterBarFieldsClassName}>
@@ -461,6 +462,7 @@ export function ControlledDocumentsPageClient() {
             />
           ) : null}
         </DataListCard>
+        </div>
       </div>
 
       <ControlledDocumentImportDialog

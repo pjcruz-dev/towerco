@@ -342,7 +342,7 @@ export function ControlledDocumentObsoletePageClient() {
           <p className="text-sm text-destructive">{getErrorMessage(boardQuery.error)}</p>
         ) : null}
 
-        <div className="grid gap-3 sm:grid-cols-3" role="group" aria-label="File status">
+        <div className="grid gap-3 sm:grid-cols-3" role="group" aria-label="File status" data-help="edcs-files-views">
           {FILE_VIEWS.map((item) => (
             <button
               key={item.id}

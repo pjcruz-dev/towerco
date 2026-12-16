@@ -4,6 +4,7 @@ import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FileText } from "lucide-react";
 
+import { EApprovalStatusBadge } from "@/components/e-approval/e-approval-status-badge";
 import { LiveProductTourHost } from "@/components/help/live-product-tour-host";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -122,16 +123,101 @@ function CreateForm() {
   );
 }
 
-function RevisionForm() {
+function CreateRequest() {
   return (
-    <article data-help="edcs-sample-revision" className="space-y-4 border-t border-border pt-8">
+    <section data-help="edcs-sample-after" className="space-y-4 border-t border-border pt-8">
+      <header className="space-y-1">
+        <p className="text-xs font-medium text-muted-foreground">End of create</p>
+        <h2 className="text-xl font-semibold tracking-tight text-foreground">The request</h2>
+        <p className="text-sm text-muted-foreground">
+          Submit request opens this screen. Open it again from EDCS → Approvals. Create finishes here.
+        </p>
+      </header>
+      <div className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Submission</p>
+            <p className="font-mono text-2xl font-semibold tabular-nums tracking-tight text-foreground">DCF-0042</p>
+            <p className="mt-1 text-sm text-muted-foreground">Document Control Form</p>
+          </div>
+          <EApprovalStatusBadge status="pending" kind="submission" />
+        </div>
+        <dl className="grid gap-4 border-t border-border pt-4 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">Title</dt>
+            <dd className="mt-0.5 text-foreground">Site Acquisition Procedure</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">Document type</dt>
+            <dd className="mt-0.5 text-foreground">Procedure</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">Department</dt>
+            <dd className="mt-0.5 text-foreground">Operations</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">Proposed Effective date</dt>
+            <dd className="mt-0.5 text-foreground">01 Jul 2026</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">Waiting on</dt>
+            <dd className="mt-0.5 text-foreground">Alvin Toventino</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium text-muted-foreground">File</dt>
+            <dd className="mt-0.5 text-foreground">Site-Acquisition-Procedure.pdf</dd>
+          </div>
+        </dl>
+        <p className="border-t border-border pt-3 text-sm text-muted-foreground">
+          Approve publishes this document on the register. Send back returns this request so you can correct it and
+          submit again.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function RevisionHowTo() {
+  return (
+    <section data-help="edcs-sample-revision-how" className="space-y-4 border-t border-border pt-8">
       <header className="space-y-1">
         <p className="text-xs font-medium text-muted-foreground">Revision</p>
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">Submit revision</h2>
+        <h2 className="text-xl font-semibold tracking-tight text-foreground">How to file a revision</h2>
         <p className="text-sm text-muted-foreground">
-          This is a different form. Open it from a register row: Actions → Submit revision, or open the document and
-          click Submit revision.
+          This starts on the register, after a document is already published. It is a separate request from create.
         </p>
+      </header>
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div className="grid grid-cols-[8rem_minmax(0,1fr)_6rem_11rem] gap-3 border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground">
+          <span>Code</span>
+          <span>Title</span>
+          <span>Status</span>
+          <span>Actions</span>
+        </div>
+        <div className="grid grid-cols-[8rem_minmax(0,1fr)_6rem_11rem] items-start gap-3 px-3 py-3 text-sm">
+          <span className="font-mono text-xs tabular-nums text-foreground">ATC-FAD-P-001</span>
+          <span className="text-foreground">PCF and CRF Replenishment Report</span>
+          <span className="text-foreground">Published</span>
+          <div className="w-40 rounded-md border border-border bg-popover p-1 shadow-sm">
+            <p className="rounded-md px-2 py-1.5 text-foreground">Open</p>
+            <p className="rounded-md bg-muted px-2 py-1.5 font-medium text-foreground">Submit revision</p>
+          </div>
+        </div>
+      </div>
+      <p className="text-sm text-muted-foreground">
+        Choose Submit revision. You can also open the document and click Submit revision there. The form below is what
+        opens.
+      </p>
+    </section>
+  );
+}
+
+function RevisionForm() {
+  return (
+    <article data-help="edcs-sample-revision" className="space-y-4">
+      <header className="space-y-1">
+        <p className="text-xs font-medium text-muted-foreground">The form that opens</p>
+        <h2 className="text-xl font-semibold tracking-tight text-foreground">Submit revision</h2>
       </header>
 
       <div className="rounded-xl border border-border bg-muted/30 px-4 py-3">
@@ -239,20 +325,13 @@ function TourSampleInner() {
     <div className="mx-auto max-w-3xl space-y-8">
       <LiveProductTourHost />
       <p className="rounded-lg border border-dashed border-sky-300 bg-sky-50/80 px-3 py-2 text-xs text-sky-950 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100">
-        Two samples. Create is New controlled document. Revision is Submit revision. Nothing here is saved, and neither
-        sample creates a real approval.
+        Create finishes on the request. Revision is filed later, from a published row on the register. Nothing here is
+        saved.
       </p>
       <CreateForm />
+      <CreateRequest />
+      <RevisionHowTo />
       <RevisionForm />
-      <section data-help="edcs-sample-after" className="space-y-2 rounded-xl border border-border bg-card p-4 shadow-sm">
-        <h2 className="text-sm font-medium text-foreground">After you submit</h2>
-        <p className="text-sm text-foreground">DCF-0042 · Site Acquisition Procedure · Pending</p>
-        <p className="text-sm text-muted-foreground">
-          Waiting on the reviewers you ticked. They open EDCS → Approvals, read the PDF, then Approve or send it back.
-          Approve publishes a new document, or publishes the new revision of the document you chose. Send back returns
-          the form to you to correct and submit again.
-        </p>
-      </section>
     </div>
   );
 }

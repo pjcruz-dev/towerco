@@ -166,6 +166,7 @@ export function ControlledDocumentOverviewPageClient() {
     <PermissionGate requiredPermissions={[permissions.documentsControlledView]}>
       <LiveProductTourHost />
       <div className="space-y-4" data-help="edcs-overview">
+        <div data-help="edcs-overview-intro">
         <WorkspacePageHeader
           title="Electronic Document Control System"
           description="Pending includes new documents and approved documents with a revision still in approval. Obsolete is a withdrawn document or one that still has an older revision."
@@ -199,6 +200,7 @@ export function ControlledDocumentOverviewPageClient() {
             </div>
           }
         />
+        </div>
 
         <div className={filterBarClassName} data-help="edcs-overview-filters">
           <div>
@@ -298,7 +300,7 @@ export function ControlledDocumentOverviewPageClient() {
           ) : null}
         </div>
 
-        <div data-help="edcs-overview-counts">
+        <div>
         {overviewQuery.isError ? (
           <div className="space-y-3 rounded-xl border border-border bg-card px-4 py-8 text-center">
             <p className="text-sm text-foreground">{getErrorMessage(overviewQuery.error)}</p>
@@ -307,7 +309,7 @@ export function ControlledDocumentOverviewPageClient() {
             </Button>
           </div>
         ) : overviewQuery.isLoading || !data || !counts ? (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" data-help="edcs-overview-counts">
             {Array.from({ length: 5 }, (_, index) => (
               <div key={index} className="h-24 animate-pulse rounded-xl border border-border bg-muted/40" />
             ))}
@@ -363,6 +365,7 @@ function OverviewBody({
 
   return (
     <>
+      <div className="space-y-3" data-help="edcs-overview-counts">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <ShareCard
           label="Pending"
@@ -398,8 +401,9 @@ function OverviewBody({
       <p className="text-xs text-muted-foreground">
         Pending includes documents that have never been published and approved documents waiting on a revision. Approved means published. Obsolete is the same set a version count would show: a withdrawn document, or a published document that still has an older revision. Aging is how many of those documents still have a reviewer or approver waiting.
       </p>
+      </div>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2" data-help="edcs-overview-charts">
         <DashboardDonutChart
           title="Register mix"
           description="Each document is counted once. Pending is amber, approved is green, and obsolete is slate."
@@ -420,6 +424,7 @@ function OverviewBody({
         />
       </div>
 
+      <div className="space-y-4" data-help="edcs-overview-departments">
       <DashboardBarChart
         title="Departments"
         description="Approved is the live document. Obsolete is each older revision, so both can show for the same document."
@@ -482,8 +487,9 @@ function OverviewBody({
           </div>
         )}
       </div>
+      </div>
 
-      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+      <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm" data-help="edcs-overview-aging">
         <div className="border-b border-border px-4 py-3">
           <h2 className="text-sm font-medium text-foreground">Aging</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
