@@ -1,125 +1,491 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Under Maintenance</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
   <style>
     :root {
-      color-scheme: light;
-      --bg: #f4f6f8;
-      --ink: #1c2834;
-      --muted: #5c6b7a;
-      --gear: #5d6b7a;
-      --gear-soft: #8b98a6;
-      --ring: rgba(93, 107, 122, 0.18);
+      --bg-base: #101419;
+      --text-primary: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --surface-glass: rgba(255, 255, 255, 0.03);
+      --accent-glow: rgba(255, 255, 255, 0.08);
+      --status-amber: #fbbf24;
+      --glow-x: 50%;
+      --glow-y: 50%;
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        color-scheme: dark;
-        --bg: #12171c;
-        --ink: #e7edf2;
-        --muted: #9aa8b5;
-        --gear: #c5d0d8;
-        --gear-soft: #8b98a6;
-        --ring: rgba(197, 208, 216, 0.16);
-      }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
     }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; margin: 0; }
+
+    html,
     body {
+      height: 100%;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .maintenance-screen {
+      position: relative;
+      min-height: 100dvh;
+      width: 100%;
+      display: grid;
+      place-items: center;
+      padding: 2rem 1.25rem;
+      overflow: hidden;
+      isolation: isolate;
+    }
+
+    .ambient-glow {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: radial-gradient(
+        circle 420px at var(--glow-x) var(--glow-y),
+        var(--accent-glow) 0%,
+        rgba(16, 20, 25, 0) 72%
+      );
+      transition: background 0.15s ease-out;
+    }
+
+    .maintenance-card {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.85rem;
+      margin-bottom: 1.5rem;
+      border-radius: 999px;
+      background: var(--surface-glass);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.75rem;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--status-amber);
+      box-shadow: 0 0 10px var(--status-amber);
+      animation: pulseDot 2s ease-in-out infinite;
+    }
+
+    .icon-stage {
+      margin-bottom: 1.25rem;
+      display: grid;
+      place-items: center;
+    }
+
+    .rings circle {
+      stroke: rgba(255, 255, 255, 0.08);
+      stroke-width: 1;
+    }
+
+    .gear-body {
+      fill: var(--bg-base);
+      stroke: #cbd5e1;
+      stroke-width: 1.5;
+    }
+
+    .gear-core {
+      fill: none;
+      stroke: #cbd5e1;
+      stroke-width: 1.4;
+    }
+
+    .gear-teeth line {
+      stroke: #cbd5e1;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+    }
+
+    .gear-large {
+      transform-origin: 76px 62px;
+      animation: spinClockwise 14s linear infinite;
+    }
+
+    .gear-small {
+      transform-origin: 53px 83px;
+      animation: spinCounter 14s linear infinite;
+    }
+
+    .title {
+      font-size: clamp(1.65rem, 4vw, 2.1rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--text-primary);
+      margin-bottom: 0.75rem;
+    }
+
+    .subtitle {
+      font-size: 0.95rem;
+      line-height: 1.6;
+      color: var(--text-muted);
+      max-width: 38ch;
+      margin-bottom: 1.75rem;
+    }
+
+    .countdown {
       display: flex;
       align-items: center;
       justify-content: center;
-      min-height: 100vh;
-      padding: 32px 20px;
-      background:
-        radial-gradient(circle at 50% 42%, var(--ring), transparent 28%),
-        var(--bg);
-      color: var(--ink);
-      font-family: "Segoe UI", system-ui, sans-serif;
+      gap: 0.65rem;
+      margin-bottom: 1.5rem;
     }
-    main {
-      width: min(100%, 440px);
-      text-align: center;
-      animation: rise 700ms ease both;
+
+    .time-box {
+      min-width: 68px;
+      padding: 0.65rem 0.75rem;
+      border-radius: 10px;
+      background: var(--surface-glass);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
     }
-    .stage {
-      position: relative;
-      width: 168px;
-      height: 168px;
-      margin: 0 auto 28px;
+
+    .time-value {
+      font-size: 1.25rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      line-height: 1.2;
     }
-    .halo {
-      position: absolute;
-      inset: 8px;
+
+    .time-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-top: 0.2rem;
+    }
+
+    .time-sep {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.25);
+      margin-bottom: 0.85rem;
+    }
+
+    .progress-track {
+      width: 100%;
+      max-width: 260px;
+      height: 3px;
       border-radius: 999px;
-      background:
-        repeating-radial-gradient(circle, var(--ring) 0 1px, transparent 1px 8px);
-      animation: pulse 3.6s ease-in-out infinite;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      margin-bottom: 1.85rem;
     }
-    svg {
-      position: relative;
-      width: 168px;
-      height: 168px;
-      overflow: visible;
+
+    .progress-bar {
+      width: 42%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.2), #e2e8f0);
+      animation: progressSweep 2.6s ease-in-out infinite;
     }
-    .gear {
-      transform-box: fill-box;
-      transform-origin: center;
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
     }
-    .gear-lg { animation: spin 9s linear infinite; }
-    .gear-sm { animation: spin 6s linear infinite reverse; }
-    h1 {
-      margin: 0;
-      font-size: 32px;
-      font-weight: 650;
-      letter-spacing: -0.03em;
+
+    .btn-primary,
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      padding: 0.65rem 1.15rem;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
     }
-    p {
-      margin: 12px auto 0;
-      max-width: 340px;
-      font-size: 15px;
-      line-height: 1.6;
-      color: var(--muted);
+
+    .btn-primary {
+      background: #f8fafc;
+      color: #0f172a;
+      border: 1px solid transparent;
     }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @keyframes pulse {
-      0%, 100% { transform: scale(0.96); opacity: 0.7; }
-      50% { transform: scale(1); opacity: 1; }
+
+    .btn-primary:hover {
+      background: #e2e8f0;
     }
-    @keyframes rise {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: none; }
+
+    .btn-primary:active {
+      transform: scale(0.98);
     }
+
+    .btn-primary.is-spinning svg {
+      animation: spinOnce 0.65s ease;
+    }
+
+    .btn-ghost {
+      background: var(--surface-glass);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .btn-ghost:hover {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    .status-feedback {
+      margin-top: 1rem;
+      min-height: 1.25rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .status-feedback.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @keyframes spinClockwise {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes spinCounter {
+      from { transform: rotate(22.5deg); }
+      to { transform: rotate(-337.5deg); }
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    @keyframes progressSweep {
+      0% { transform: translateX(-110%); }
+      50% { transform: translateX(75%); }
+      100% { transform: translateX(250%); }
+    }
+
+    @keyframes spinOnce {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
     @media (prefers-reduced-motion: reduce) {
-      .gear-lg, .gear-sm, .halo, main { animation: none; }
+      .gear-large,
+      .gear-small,
+      .status-dot,
+      .progress-bar {
+        animation: none;
+      }
     }
   </style>
 </head>
 <body>
-  <main>
-    <div class="stage" aria-hidden="true">
-      <div class="halo"></div>
-      <svg viewBox="0 0 168 168" fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <g transform="translate(96 70)">
-          <g class="gear gear-lg" stroke="var(--gear)" stroke-width="2.1">
-            <circle r="22" />
-            <circle r="8" />
-            <path d="M0-32v9M0 23v9M-32 0h9M23 0h9M-22.6-22.6l6.4 6.4M16.2 16.2l6.4 6.4M-22.6 22.6l6.4-6.4M16.2-16.2l6.4-6.4" />
+  <main class="maintenance-screen" id="maintenanceScreen">
+    <div class="ambient-glow" aria-hidden="true"></div>
+
+    <section class="maintenance-card" aria-labelledby="maintenance-title">
+      <div class="status-pill">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>Scheduled Upgrade</span>
+      </div>
+
+      <div class="icon-stage" aria-hidden="true">
+        <svg class="gears-svg" viewBox="0 0 140 140" width="132" height="132" fill="none">
+          <g class="rings">
+            <circle cx="70" cy="70" r="24" />
+            <circle cx="70" cy="70" r="32" />
+            <circle cx="70" cy="70" r="40" />
+            <circle cx="70" cy="70" r="48" />
+            <circle cx="70" cy="70" r="56" />
+            <circle cx="70" cy="70" r="64" />
           </g>
-        </g>
-        <g transform="translate(58 112)">
-          <g class="gear gear-sm" stroke="var(--gear-soft)" stroke-width="1.9">
-            <circle r="16" />
-            <circle r="5.5" />
-            <path d="M0-24v7M0 17v7M-24 0h7M17 0h7M-17-17l4.8 4.8M12.2 12.2l4.8 4.8M-17 17l4.8-4.8M12.2-12.2l4.8-4.8" />
+          <g class="gear gear-large">
+            <circle cx="76" cy="62" r="14" class="gear-body" />
+            <circle cx="76" cy="62" r="5.5" class="gear-core" />
+            <g class="gear-teeth">
+              <line x1="76" y1="43.5" x2="76" y2="48" />
+              <line x1="76" y1="76" x2="76" y2="80.5" />
+              <line x1="57.5" y1="62" x2="62" y2="62" />
+              <line x1="90" y1="62" x2="94.5" y2="62" />
+              <line x1="62.9" y1="48.9" x2="66.1" y2="52.1" />
+              <line x1="85.9" y1="71.9" x2="89.1" y2="75.1" />
+              <line x1="89.1" y1="48.9" x2="85.9" y2="52.1" />
+              <line x1="66.1" y1="71.9" x2="62.9" y2="75.1" />
+            </g>
           </g>
-        </g>
-      </svg>
-    </div>
-    <h1>Under Maintenance</h1>
-    <p>Our website is currently undergoing scheduled maintenance to improve your experience.</p>
+          <g class="gear gear-small">
+            <circle cx="53" cy="83" r="9" class="gear-body" />
+            <circle cx="53" cy="83" r="3.5" class="gear-core" />
+            <g class="gear-teeth">
+              <line x1="53" y1="70.5" x2="53" y2="74" />
+              <line x1="53" y1="92" x2="53" y2="95.5" />
+              <line x1="40.5" y1="83" x2="44" y2="83" />
+              <line x1="62" y1="83" x2="65.5" y2="83" />
+              <line x1="44.16" y1="74.16" x2="46.64" y2="76.64" />
+              <line x1="59.36" y1="89.36" x2="61.84" y2="91.84" />
+              <line x1="61.84" y1="74.16" x2="59.36" y2="76.64" />
+              <line x1="46.64" y1="89.36" x2="44.16" y2="91.84" />
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <h1 id="maintenance-title" class="title">Under Maintenance</h1>
+      <p class="subtitle">
+        Our website is currently undergoing scheduled maintenance to improve your experience. We'll be back online shortly.
+      </p>
+
+      <div class="countdown" id="countdown" aria-label="Estimated time remaining">
+        <div class="time-box">
+          <span class="time-value" id="hours">00</span>
+          <span class="time-label">Hours</span>
+        </div>
+        <span class="time-sep" aria-hidden="true">:</span>
+        <div class="time-box">
+          <span class="time-value" id="minutes">05</span>
+          <span class="time-label">Mins</span>
+        </div>
+        <span class="time-sep" aria-hidden="true">:</span>
+        <div class="time-box">
+          <span class="time-value" id="seconds">00</span>
+          <span class="time-label">Secs</span>
+        </div>
+      </div>
+
+      <div class="progress-track" role="progressbar" aria-label="Maintenance progress">
+        <div class="progress-bar"></div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn-primary" id="refreshBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+            <path d="M21 3v5h-5" />
+          </svg>
+          <span>Check Status</span>
+        </button>
+        <a href="mailto:it@alliancetowers.com" class="btn-ghost">Contact Support</a>
+      </div>
+
+      <p class="status-feedback" id="statusFeedback" role="status" aria-live="polite"></p>
+    </section>
   </main>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const screen = document.getElementById("maintenanceScreen");
+      const refreshBtn = document.getElementById("refreshBtn");
+      const statusFeedback = document.getElementById("statusFeedback");
+      const countdownEl = document.getElementById("countdown");
+      const hoursEl = document.getElementById("hours");
+      const minutesEl = document.getElementById("minutes");
+      const secondsEl = document.getElementById("seconds");
+
+      screen.addEventListener("pointermove", (e) => {
+        const rect = screen.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / rect.width) * 100;
+        const y = ((e.clientY - rect.top) / rect.height) * 100;
+        screen.style.setProperty("--glow-x", x.toFixed(1) + "%");
+        screen.style.setProperty("--glow-y", y.toFixed(1) + "%");
+      });
+
+      screen.addEventListener("pointerleave", () => {
+        screen.style.setProperty("--glow-x", "50%");
+        screen.style.setProperty("--glow-y", "50%");
+      });
+
+      const targetTime = Date.now() + 5 * 60 * 1000;
+      const pad = (num) => String(num).padStart(2, "0");
+
+      function updateCountdown() {
+        const remaining = targetTime - Date.now();
+
+        if (remaining <= 0) {
+          countdownEl.innerHTML = '<span class="status-pill" style="margin:0;">Finalizing checks — refresh shortly</span>';
+          clearInterval(timerInterval);
+          return;
+        }
+
+        const totalSeconds = Math.floor(remaining / 1000);
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+
+        hoursEl.textContent = pad(hours);
+        minutesEl.textContent = pad(minutes);
+        secondsEl.textContent = pad(seconds);
+      }
+
+      updateCountdown();
+      const timerInterval = setInterval(updateCountdown, 1000);
+
+      let feedbackTimeout;
+      refreshBtn.addEventListener("click", () => {
+        refreshBtn.classList.remove("is-spinning");
+        void refreshBtn.offsetWidth;
+        refreshBtn.classList.add("is-spinning");
+
+        const label = refreshBtn.querySelector("span");
+        label.textContent = "Checking...";
+        refreshBtn.disabled = true;
+
+        clearTimeout(feedbackTimeout);
+        statusFeedback.classList.remove("is-visible");
+
+        setTimeout(() => {
+          label.textContent = "Check Status";
+          refreshBtn.disabled = false;
+
+          const now = new Date().toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit"
+          });
+          statusFeedback.textContent = "Maintenance still in progress — last checked at " + now;
+          statusFeedback.classList.add("is-visible");
+
+          feedbackTimeout = setTimeout(() => {
+            statusFeedback.classList.remove("is-visible");
+          }, 4500);
+        }, 700);
+      });
+    });
+  </script>
 </body>
 </html>

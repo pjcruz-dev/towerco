@@ -132,6 +132,7 @@ export function createControlledDocumentsTableColumns(options: {
 
       return (
         <DocumentRegisterRoleFieldFrame fieldName="actions" fieldLabel="Actions" menu="actions">
+        <div data-help={row.index === 0 ? "edcs-register-actions" : undefined}>
         <RowActionsMenu
           items={[
             {
@@ -153,6 +154,7 @@ export function createControlledDocumentsTableColumns(options: {
             },
           ]}
         />
+        </div>
         </DocumentRegisterRoleFieldFrame>
       );
     }),

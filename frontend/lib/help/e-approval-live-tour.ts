@@ -1203,7 +1203,7 @@ function resolveEdcsTourSteps(steps: LiveTourStep[], capabilities: LiveTourCapab
   const allows = capabilities.allowsDocumentPath;
   const canAuthor = capabilities.canCreateControlledDocument !== false;
   const visible = steps.filter((step) => {
-    if (!canAuthor && EDCS_AUTHOR_STEP_IDS.has(step.id)) {
+    if (!canAuthor && (EDCS_AUTHOR_STEP_IDS.has(step.id) || step.id.startsWith("edcs-revision-"))) {
       return false;
     }
     const path = step.entryPath ?? step.path;
@@ -1211,7 +1211,7 @@ function resolveEdcsTourSteps(steps: LiveTourStep[], capabilities: LiveTourCapab
   });
   const hasFiles = visible.some((step) => step.id === "edcs-files");
   const hasCreate = visible.some((step) => step.id === "edcs-sample-identity");
-  const hasRevision = visible.some((step) => step.id === "edcs-sample-revision-how");
+  const hasRevision = visible.some((step) => step.id.startsWith("edcs-revision-"));
 
   return visible.map((step) => {
     if (step.id !== "edcs-complete") {

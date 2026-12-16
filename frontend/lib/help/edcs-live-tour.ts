@@ -7,6 +7,7 @@ const TOUR_QUERY = "tour";
 const TOUR_STEP_QUERY = "tourStep";
 
 const SAMPLE = "/documents/controlled/tour-sample";
+const REVISION = "/documents/controlled/tour-revision";
 
 export const edcsLiveTour: LiveTourDefinition = {
   id: EDCS_LIVE_TOUR_ID,
@@ -133,12 +134,86 @@ export const edcsLiveTour: LiveTourDefinition = {
       body: "Create ends on this screen. DCF-0042 is the request number, and Pending means a reviewer still has to decide. Open it again from EDCS → Approvals. The reviewer reads the PDF here. Approve publishes the document on the register. Send back returns the request so you can correct it and submit again.",
     },
     {
-      id: "edcs-sample-revision-how",
+      id: "edcs-revision-row",
       path: "/documents/controlled/register",
       entryPath: "/documents/controlled/register",
       target: "edcs-register-list",
-      title: "This step: file a revision on the register",
-      body: "You are back on the register. A revision does not continue on the create form. Open a published row, then Actions, then Submit revision. You can also open the document and click Submit revision. That form asks for Proposed Effective date, Details of change, Reason for change, Reviewers, and the new PDF. Title, type, department, and the document number stay on this row. Submit request files it. Open that request from EDCS → Approvals. It stays Pending until Approve publishes the new revision.",
+      title: "Revision 1: pick a published row",
+      body: "A revision starts here, on the register. Find a row whose status is Published. That is a document already on the list. An Obsolete row cannot take a new revision. Next is the Actions button on that row.",
+    },
+    {
+      id: "edcs-revision-actions",
+      path: "/documents/controlled/register",
+      entryPath: "/documents/controlled/register",
+      target: "edcs-register-actions",
+      title: "Revision 2: open Actions",
+      body: "Actions is the button on the right of the row. Open it. Submit revision is inside that menu. You can also open the document and click Submit revision there. Next shows that menu.",
+      missingHint: "Actions sits on the right of each row. Next still shows the menu.",
+      skipIfMissing: true,
+    },
+    {
+      id: "edcs-revision-menu",
+      path: REVISION,
+      entryPath: REVISION,
+      target: "edcs-revision-menu",
+      title: "Revision 3: choose Submit revision",
+      body: "Choose Submit revision. That opens the revision form. It is not the New controlled document form. The next steps walk that form. Nothing in this sample is saved.",
+    },
+    {
+      id: "edcs-revision-picked",
+      path: REVISION,
+      entryPath: REVISION,
+      target: "edcs-revision-picked",
+      title: "Revision 4: the document is already chosen",
+      body: "This line is the document you picked. The code, title, current revision, department, and type stay on the register. You do not type them again.",
+    },
+    {
+      id: "edcs-revision-date",
+      path: REVISION,
+      entryPath: REVISION,
+      target: "edcs-revision-date",
+      title: "Revision 5: Proposed Effective date",
+      body: "Enter the date this revision should take effect. This field is required.",
+    },
+    {
+      id: "edcs-revision-change",
+      path: REVISION,
+      entryPath: REVISION,
+      target: "edcs-revision-change",
+      title: "Revision 6: what changed, and why",
+      body: "Details of change is what is different in the file. Reason for change is why you are asking. The reviewer reads both before they decide.",
+    },
+    {
+      id: "edcs-revision-reviewers",
+      path: REVISION,
+      entryPath: REVISION,
+      target: "edcs-revision-reviewers",
+      title: "Revision 7: Reviewers",
+      body: "Tick one or more reviewers. They approve this revision in parallel. It is the same Reviewers list as on a new document.",
+    },
+    {
+      id: "edcs-revision-file",
+      path: REVISION,
+      entryPath: REVISION,
+      target: "edcs-revision-file",
+      title: "Revision 8: the new PDF",
+      body: "Add the PDF for this revision. Up to 5 files, PDF, 25 MB each. The file shown here is a sample. It is not uploaded.",
+    },
+    {
+      id: "edcs-revision-submit",
+      path: REVISION,
+      entryPath: REVISION,
+      target: "edcs-revision-submit",
+      title: "Revision 9: Submit request",
+      body: "Submit request files the revision. Save draft keeps it with you and does not send it. Cancel leaves the form. On a real form these buttons work. Here they stay off so the tour cannot file a document.",
+    },
+    {
+      id: "edcs-revision-request",
+      path: REVISION,
+      entryPath: REVISION,
+      target: "edcs-revision-request",
+      title: "Revision 10: the request",
+      body: "Submit request opens this request. It stays Pending until a reviewer decides. Open it again from EDCS → Approvals. Approve publishes the new revision on the register. Send back returns it so you can correct it and submit again.",
     },
     {
       id: "edcs-files",
