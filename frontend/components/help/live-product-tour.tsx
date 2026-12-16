@@ -50,6 +50,7 @@ import {
   DOC_EXTRACT_LIVE_TOUR_ID,
   isDocExtractTourId,
 } from "@/lib/help/doc-extract-live-tour";
+import { EDCS_LIVE_TOUR_ID } from "@/lib/help/edcs-live-tour";
 import { ESITEFOLDER_LIVE_TOUR_ID, ESITEFOLDER_TOUR_GUIDE_PATH } from "@/lib/help/esitefolder-live-tour";
 import { permissions } from "@/lib/rbac/permissions";
 import { cn } from "@/lib/utils";
@@ -76,6 +77,7 @@ function isSidebarNavTarget(target: string): boolean {
     target.startsWith("ea-nav-") ||
     target.startsWith("tk-nav-") ||
     target.startsWith("dx-nav-") ||
+    target.startsWith("edcs-nav-") ||
     target.startsWith("esf-nav-") ||
     target === SIDEBAR_TRIGGER_HELP
   );
@@ -590,7 +592,7 @@ export function LiveProductTour() {
       router.replace(E_APPROVAL_FINANCE_TOUR_GUIDE_PATH);
       return;
     }
-    if (isDocExtractTourId(tourId)) {
+    if (isDocExtractTourId(tourId) || tourId === EDCS_LIVE_TOUR_ID) {
       router.replace("/help");
       return;
     }
@@ -631,6 +633,10 @@ export function LiveProductTour() {
             ? pathname.startsWith("/doc-extract")
               ? pathname
               : "/doc-extract"
+            : tourId === EDCS_LIVE_TOUR_ID
+              ? pathname.startsWith("/documents/controlled")
+                ? pathname
+                : "/documents/controlled"
             : tourId === ESITEFOLDER_LIVE_TOUR_ID
               ? pathname.startsWith("/esitefolder")
                 ? pathname

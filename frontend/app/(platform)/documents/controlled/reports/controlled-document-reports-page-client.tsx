@@ -13,6 +13,8 @@ import { DashboardLineChart } from "@/components/dashboard/dashboard-line-chart"
 import { ControlledDocumentSavedReportsCard } from "@/components/documents/controlled-document-saved-reports-card";
 import { useDocumentRegisterAccess } from "@/components/documents/document-register-role-field-access";
 import { FilterSelect } from "@/components/forms/filter-select";
+import { EdcsHelpEntryActions } from "@/components/help/edcs-help-entry-actions";
+import { LiveProductTourHost } from "@/components/help/live-product-tour-host";
 import { WorkspacePageHeader } from "@/components/layout/workspace-page-header";
 import { PermissionGate } from "@/components/layout/permission-gate";
 import { Button } from "@/components/ui/button";
@@ -102,7 +104,8 @@ export function ControlledDocumentReportsPageClient() {
 
   return (
     <PermissionGate requiredPermissions={[permissions.documentsControlledView]}>
-      <div className="space-y-4">
+      <LiveProductTourHost />
+      <div className="space-y-4" data-help="edcs-reports">
         <WorkspacePageHeader
           title="Reports"
           description={
@@ -112,6 +115,7 @@ export function ControlledDocumentReportsPageClient() {
           }
           actions={
             <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <EdcsHelpEntryActions showHelp={false} />
               {access.allows("export") ? (
               <Button type="button" variant="outline" size="sm" disabled={exporting} onClick={() => void onExport()}>
                 <Download className="mr-1.5 h-4 w-4" />

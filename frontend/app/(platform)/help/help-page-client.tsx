@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { BookOpen, CreditCard, FileScan, Fingerprint, FolderArchive, Play, ShieldCheck } from "lucide-react";
+import { BookOpen, ClipboardCheck, CreditCard, FileScan, Fingerprint, FolderArchive, Play, ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
 
 import { PermissionGate } from "@/components/layout/permission-gate";
@@ -22,6 +22,7 @@ import {
   E_APPROVAL_FINANCE_TOUR_ID,
 } from "@/lib/help/e-approval-finance-tour";
 import { docExtractTourStartHref } from "@/lib/help/doc-extract-live-tour";
+import { EDCS_LIVE_TOUR_ID, edcsTourStartHref } from "@/lib/help/edcs-live-tour";
 import { ESITEFOLDER_TOUR_GUIDE_PATH, esitefolderTourStartHref, ESITEFOLDER_LIVE_TOUR_ID } from "@/lib/help/esitefolder-live-tour";
 import { passkeysTourStartHref } from "@/lib/help/passkeys-live-tour";
 import { mfaTourStartHref } from "@/lib/help/mfa-live-tour";
@@ -317,6 +318,34 @@ function ESiteFolderTourGuideCard() {
   );
 }
 
+function EdcsTourGuideCard() {
+  const userId = useAuthStore((state) => state.user?.id ?? null);
+  const tenantId = useAuthStore((state) => state.activeTenantId);
+  const canView = usePermission([permissions.documentsControlledView]);
+
+  if (!canView) {
+    return null;
+  }
+
+  return (
+    <Link
+      href={edcsTourStartHref(0)}
+      onClick={() => dismissLiveTourPrompt(EDCS_LIVE_TOUR_ID, userId, tenantId)}
+      className="rounded-xl border border-border bg-card p-5 shadow-sm transition-colors hover:bg-muted/30"
+    >
+      <p className="text-xs font-medium text-muted-foreground">Interactive</p>
+      <h3 className="mt-2 text-base font-medium text-foreground">EDCS product tour</h3>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Walk Overview, the register, a new controlled document, Approvals, Files, and Reports.
+      </p>
+      <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-sky-700 dark:text-sky-400">
+        <ClipboardCheck className="h-3.5 w-3.5" aria-hidden />
+        Start EDCS tour →
+      </p>
+    </Link>
+  );
+}
+
 function DocExtractTourGuideCard() {
   const userId = useAuthStore((state) => state.user?.id ?? null);
   const tenantId = useAuthStore((state) => state.activeTenantId);
@@ -356,6 +385,7 @@ export function HelpPageClient() {
   const canViewTicketing = usePermission([permissions.ticketingView]);
   const canViewDocExtract = usePermission([permissions.docExtractView]);
   const canViewESiteFolder = usePermission([permissions.esitefolderRegisterView]);
+  const canViewEdcs = usePermission([permissions.documentsControlledView]);
 
   return (
     <PermissionGate
@@ -365,6 +395,7 @@ export function HelpPageClient() {
         permissions.ticketingView,
         permissions.docExtractView,
         permissions.esitefolderRegisterView,
+        permissions.documentsControlledView,
       ]}
     >
       <div className="space-y-8">
@@ -372,7 +403,7 @@ export function HelpPageClient() {
         <header>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Help</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Product tours and guides for E-Forms, Ticketing, DocExtract, eSiteFolder, and account security.
+            Product tours and guides for E-Forms, Ticketing, EDCS, DocExtract, eSiteFolder, and account security.
           </p>
         </header>
 
@@ -408,6 +439,15 @@ export function HelpPageClient() {
             <h2 className="text-xl font-semibold text-foreground">eSiteFolder</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <ESiteFolderTourGuideCard />
+            </div>
+          </section>
+        ) : null}
+
+        {canViewEdcs ? (
+          <section className="space-y-4">
+            <h2 className="text-xl font-semibold text-foreground">EDCS</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <EdcsTourGuideCard />
             </div>
           </section>
         ) : null}

@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { DocumentRegisterRoleFieldFrame, useDocumentRegisterAccess, useDocumentRegisterRolePreview } from "@/components/documents/document-register-role-field-access";
+import { EdcsHelpEntryActions } from "@/components/help/edcs-help-entry-actions";
+import { LiveProductTourHost } from "@/components/help/live-product-tour-host";
 import { WorkspacePageHeader } from "@/components/layout/workspace-page-header";
 import { PermissionGate } from "@/components/layout/permission-gate";
 import { Button } from "@/components/ui/button";
@@ -310,12 +312,14 @@ export function ControlledDocumentObsoletePageClient() {
 
   return (
     <PermissionGate requiredPermissions={[permissions.documentsControlledView]}>
-      <div className="space-y-4">
+      <LiveProductTourHost />
+      <div className="space-y-4" data-help="edcs-files">
         <WorkspacePageHeader
           title="Files"
           description="Obsolete revisions, the live approved file, and revisions still in approval."
           actions={
             <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <EdcsHelpEntryActions showHelp={false} />
               {preview.allowsHref("/documents/controlled") ? (
               <Button size="sm" variant="outline" render={<Link href="/documents/controlled" />}>
                 Overview

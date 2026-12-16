@@ -12,6 +12,8 @@ import { DashboardLineChart } from "@/components/dashboard/dashboard-line-chart"
 import { useDocumentRegisterRolePreview } from "@/components/documents/document-register-role-field-access";
 import { FilterSelect } from "@/components/forms/filter-select";
 import { WorkspacePageHeader } from "@/components/layout/workspace-page-header";
+import { EdcsHelpEntryActions } from "@/components/help/edcs-help-entry-actions";
+import { LiveProductTourHost } from "@/components/help/live-product-tour-host";
 import { PermissionGate } from "@/components/layout/permission-gate";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
@@ -162,7 +164,8 @@ export function ControlledDocumentOverviewPageClient() {
 
   return (
     <PermissionGate requiredPermissions={[permissions.documentsControlledView]}>
-      <div className="space-y-4">
+      <LiveProductTourHost />
+      <div className="space-y-4" data-help="edcs-overview">
         <WorkspacePageHeader
           title="Electronic Document Control System"
           description="Pending includes new documents and approved documents with a revision still in approval. Obsolete is a withdrawn document or one that still has an older revision."
@@ -183,6 +186,7 @@ export function ControlledDocumentOverviewPageClient() {
                 Reports
               </Button>
               ) : null}
+              <EdcsHelpEntryActions />
               <Button
                 size="sm"
                 variant="outline"
@@ -196,7 +200,7 @@ export function ControlledDocumentOverviewPageClient() {
           }
         />
 
-        <div className={filterBarClassName}>
+        <div className={filterBarClassName} data-help="edcs-overview-filters">
           <div>
             <FilterSelect
               id="cdr-overview-dept"
@@ -294,6 +298,7 @@ export function ControlledDocumentOverviewPageClient() {
           ) : null}
         </div>
 
+        <div data-help="edcs-overview-counts">
         {overviewQuery.isError ? (
           <div className="space-y-3 rounded-xl border border-border bg-card px-4 py-8 text-center">
             <p className="text-sm text-foreground">{getErrorMessage(overviewQuery.error)}</p>
@@ -315,6 +320,7 @@ export function ControlledDocumentOverviewPageClient() {
             publishedRange={queryState.publishedFrom !== "" || queryState.publishedTo !== ""}
           />
         )}
+        </div>
       </div>
     </PermissionGate>
   );

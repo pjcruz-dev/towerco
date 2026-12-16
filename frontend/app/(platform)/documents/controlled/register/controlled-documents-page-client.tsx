@@ -14,6 +14,8 @@ import {
   useDocumentRegisterAccess,
   useDocumentRegisterRolePreview,
 } from "@/components/documents/document-register-role-field-access";
+import { EdcsHelpEntryActions } from "@/components/help/edcs-help-entry-actions";
+import { LiveProductTourHost } from "@/components/help/live-product-tour-host";
 import { WorkspacePageHeader } from "@/components/layout/workspace-page-header";
 import { PermissionGate } from "@/components/layout/permission-gate";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -233,7 +235,8 @@ export function ControlledDocumentsPageClient() {
 
   return (
     <PermissionGate requiredPermissions={[permissions.documentsControlledView]}>
-      <div className="space-y-6">
+      <LiveProductTourHost />
+      <div className="space-y-6" data-help="edcs-register">
         <WorkspacePageHeader
           title="Register"
           description="ISO master list. Pending includes documents that have never been published and approved documents with a revision still in approval. Obsolete includes withdrawn documents and published documents that still have an older revision."
@@ -247,14 +250,15 @@ export function ControlledDocumentsPageClient() {
                 Reports
               </Link>
               ) : null}
+              <EdcsHelpEntryActions showHelp={false} />
               {canCreate ? (
-                <Link href={newRequestHref} className={buttonVariants({ size: "sm" })}>
+                <Link href={newRequestHref} data-help="edcs-register-new" className={buttonVariants({ size: "sm" })}>
                   <FilePlus2 className="mr-1.5 h-4 w-4" />
                   New controlled document
                 </Link>
               ) : null}
               {canImport ? (
-                <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+                <Button type="button" variant="outline" size="sm" data-help="edcs-register-import" onClick={() => setImportOpen(true)}>
                   Import
                 </Button>
               ) : null}
@@ -262,7 +266,7 @@ export function ControlledDocumentsPageClient() {
           }
         />
 
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Register status">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="Register status" data-help="edcs-register-status">
           <StatusMetric
             label="Documents in register"
             value={kpis?.total}

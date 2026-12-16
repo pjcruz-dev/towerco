@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 
+import { DocExtractHelpEntryActions } from "@/components/help/doc-extract-help-entry-actions";
+import { DocExtractTourSoftPrompt } from "@/components/help/doc-extract-tour-soft-prompt";
+import { LiveProductTourHost } from "@/components/help/live-product-tour-host";
 import { PermissionGate } from "@/components/layout/permission-gate";
 import { Button } from "@/components/ui/button";
 import { fetchDocExtractBatches } from "@/lib/api/modules/doc-extract-api";
@@ -58,7 +61,8 @@ export function DocExtractDashboardPageClient() {
 
   return (
     <PermissionGate requiredPermissions={[permissions.docExtractView]}>
-      <div className="flex flex-col gap-6">
+      <LiveProductTourHost />
+      <div className="flex flex-col gap-6" data-help="dx-dashboard">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold text-foreground">DocExtract</h1>
@@ -66,7 +70,8 @@ export function DocExtractDashboardPageClient() {
               Extractions waiting on review, still running, or failed.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <DocExtractHelpEntryActions />
             <Button size="sm" variant="outline" render={<Link href="/doc-extract/batches" />}>
               Batches
             </Button>
@@ -76,13 +81,7 @@ export function DocExtractDashboardPageClient() {
           </div>
         </div>
 
-        {query.isLoading ? (
-          <div className="grid gap-3 sm:grid-cols-3">
-            {CARDS.map((card) => (
-              <div key={card.id} className="h-24 animate-pulse rounded-xl border border-border bg-card" />
-            ))}
-          </div>
-        ) : null}
+        <DocExtractTourSoftPrompt />
 
         {query.isError ? (
           <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-4">
@@ -94,8 +93,15 @@ export function DocExtractDashboardPageClient() {
           </div>
         ) : null}
 
-        {query.isSuccess ? (
-          <>
+        <div data-help="dx-dashboard-status">
+          {query.isLoading ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {CARDS.map((card) => (
+                <div key={card.id} className="h-24 animate-pulse rounded-xl border border-border bg-card" />
+              ))}
+            </div>
+          ) : null}
+          {query.isSuccess ? (
             <ul className="grid gap-3 sm:grid-cols-3">
               {CARDS.map((card) => {
                 const value = counts?.[card.id] ?? 0;
@@ -120,8 +126,11 @@ export function DocExtractDashboardPageClient() {
                 );
               })}
             </ul>
+          ) : null}
+        </div>
 
-            <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
+        {query.isSuccess ? (
+            <section className="rounded-xl border border-border bg-card p-4 shadow-sm" data-help="dx-dashboard-recent">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-base font-medium text-foreground">Recent batches</h2>
                 <Link
@@ -159,7 +168,6 @@ export function DocExtractDashboardPageClient() {
                 </ul>
               )}
             </section>
-          </>
         ) : null}
       </div>
     </PermissionGate>

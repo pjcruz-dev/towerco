@@ -2,6 +2,7 @@ import { passkeysLiveTour } from "@/lib/help/passkeys-live-tour";
 import { mfaLiveTour, mfaLoginEnrollLiveTour } from "@/lib/help/mfa-live-tour";
 import { ticketingLiveTour } from "@/lib/help/ticketing-live-tour";
 import { docExtractLiveTour, DOC_EXTRACT_LIVE_TOUR_ID } from "@/lib/help/doc-extract-live-tour";
+import { edcsLiveTour, EDCS_LIVE_TOUR_ID } from "@/lib/help/edcs-live-tour";
 import { esitefolderLiveTour, ESITEFOLDER_LIVE_TOUR_ID } from "@/lib/help/esitefolder-live-tour";
 import {
   eApprovalFinanceLiveTour,
@@ -438,6 +439,9 @@ export function tourById(id: string): LiveTourDefinition | null {
   }
   if (id === DOC_EXTRACT_LIVE_TOUR_ID) {
     return docExtractLiveTour;
+  }
+  if (id === EDCS_LIVE_TOUR_ID) {
+    return edcsLiveTour;
   }
   if (id === ESITEFOLDER_LIVE_TOUR_ID) {
     return esitefolderLiveTour;

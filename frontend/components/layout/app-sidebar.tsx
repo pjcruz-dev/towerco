@@ -31,6 +31,7 @@ import { useTenantNotificationUnreadCount } from "@/hooks/use-tenant-notificatio
 import { notificationShellForPath } from "@/modules/notifications/shell";
 import { isEApprovalSampleTourActive } from "@/lib/help/e-approval-tour-fixtures";
 import { isDocExtractTourActive } from "@/lib/help/doc-extract-live-tour";
+import { isEdcsTourActive } from "@/lib/help/edcs-live-tour";
 import { isESiteFolderTourActive } from "@/lib/help/esitefolder-live-tour";
 import { isTicketingTourActive } from "@/lib/help/ticketing-live-tour";
 import { liveAppNavItem } from "@/lib/navigation/live-app-nav";
@@ -109,6 +110,7 @@ export function AppSidebar() {
     isEApprovalSampleTourActive(searchParams) ||
     isTicketingTourActive(searchParams) ||
     isDocExtractTourActive(searchParams) ||
+    isEdcsTourActive(searchParams) ||
     isESiteFolderTourActive(searchParams);
   const user = useAuthStore((state) => state.user);
   const activeTenantId = useAuthStore((state) => state.activeTenantId);
@@ -259,7 +261,9 @@ export function AppSidebar() {
                               ? "dx-nav-doc-extract"
                               : item.title === "eSiteFolder"
                                 ? "esf-nav-esitefolder"
-                                : undefined
+                                : item.title === "EDCS"
+                                  ? "edcs-nav-edcs"
+                                  : undefined
                     }
                     forceOpen={
                       tourActive &&
@@ -267,7 +271,8 @@ export function AppSidebar() {
                         item.title === "E-Forms" ||
                         item.title === "Ticketing" ||
                         item.title === "DocExtract" ||
-                        item.title === "eSiteFolder")
+                        item.title === "eSiteFolder" ||
+                        item.title === "EDCS")
                     }
                     wrapSub={
                       item.title === "E-Forms"
@@ -344,7 +349,19 @@ export function AppSidebar() {
                             : pathOnly === "/esitefolder/register"
                               ? { dataHelp: "esf-nav-documents", tourNav: "/esitefolder/register" }
                               : null;
-                      const tourNavMeta = eApprovalNav ?? ticketingNav ?? docExtractNav ?? esitefolderNav;
+                      const edcsNav =
+                        pathOnly === "/documents/controlled"
+                          ? { dataHelp: "edcs-nav-overview", tourNav: "/documents/controlled" }
+                          : pathOnly === "/documents/controlled/register"
+                            ? { dataHelp: "edcs-nav-register", tourNav: "/documents/controlled/register" }
+                            : pathOnly === "/documents/controlled/approvals"
+                              ? { dataHelp: "edcs-nav-approvals", tourNav: "/documents/controlled/approvals" }
+                              : pathOnly === "/documents/controlled/obsolete"
+                                ? { dataHelp: "edcs-nav-files", tourNav: "/documents/controlled/obsolete" }
+                                : pathOnly === "/documents/controlled/reports"
+                                  ? { dataHelp: "edcs-nav-reports", tourNav: "/documents/controlled/reports" }
+                                  : null;
+                      const tourNavMeta = eApprovalNav ?? ticketingNav ?? docExtractNav ?? esitefolderNav ?? edcsNav;
                       return {
                         title,
                         href,
