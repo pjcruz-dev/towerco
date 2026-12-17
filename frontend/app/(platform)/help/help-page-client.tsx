@@ -157,8 +157,8 @@ function EApprovalFinanceTourCard() {
       <p className="text-xs font-medium text-muted-foreground">Interactive</p>
       <h3 className="mt-2 text-base font-medium text-foreground">Finance forms full tour</h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        Walk cash advance, liquidation, and reimbursement on the real screens. Sample requests are never
-        saved.
+        Walk every field on cash advance, liquidation, and reimbursement, then approve, decline, return,
+        and edit and resubmit. Sample requests are never saved.
       </p>
       <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-sky-700 dark:text-sky-400">
         <Play className="h-3.5 w-3.5" aria-hidden />

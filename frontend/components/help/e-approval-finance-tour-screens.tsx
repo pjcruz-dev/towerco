@@ -42,6 +42,7 @@ import {
   eApprovalFinanceTourSample,
   formatTourSampleTimestamp,
   type EApprovalFinanceTourFamily,
+  financeTourHelpSlug,
   type FinanceTourMoneyRow,
   type FinanceTourSample,
 } from "@/lib/help/e-approval-finance-tour-sample-data";
@@ -72,6 +73,7 @@ function LinesTable({
               <th
                 key={column}
                 scope="col"
+                data-help={`${dataHelp}-col-${financeTourHelpSlug(column)}`}
                 className={cn("px-3 py-2", isMoneyColumn(column) && "text-right")}
               >
                 {column}
@@ -109,7 +111,7 @@ function TotalsGrid({ rows, dataHelp }: { rows: FinanceTourMoneyRow[]; dataHelp:
   return (
     <dl data-help={dataHelp} className="grid gap-3 rounded-xl border border-border bg-card p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
       {rows.map((row) => (
-        <div key={row.label}>
+        <div key={row.label} data-help={`${dataHelp}-item-${financeTourHelpSlug(row.label)}`}>
           <dt className="text-xs font-medium text-muted-foreground">{row.label}</dt>
           <dd className="mt-0.5 text-sm font-medium tabular-nums text-foreground">{row.value}</dd>
         </div>
@@ -173,7 +175,11 @@ export function FinanceTourComposeScreen({ family }: { family: EApprovalFinanceT
       <div data-help="ea-compose-fields" className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm">
         <div className="grid gap-4 sm:grid-cols-2">
           {sample.facts.map((fact) => (
-            <label key={fact.label} className="block space-y-1.5 text-sm">
+            <label
+              key={fact.label}
+              data-help={`ea-compose-field-${financeTourHelpSlug(fact.label)}`}
+              className="block space-y-1.5 text-sm"
+            >
               <span className="font-medium text-foreground">{fact.label}</span>
               <Input disabled defaultValue={fact.value} />
             </label>
@@ -197,7 +203,7 @@ export function FinanceTourComposeScreen({ family }: { family: EApprovalFinanceT
 
       <FileList sample={sample} dataHelp="ea-compose-upload" />
 
-      <label className="block space-y-1.5 text-sm">
+      <label data-help="ea-compose-notes" className="block space-y-1.5 text-sm">
         <span className="font-medium text-foreground">Notes</span>
         <Textarea disabled rows={2} defaultValue={sample.notes} />
       </label>
@@ -218,6 +224,68 @@ export function FinanceTourComposeScreen({ family }: { family: EApprovalFinanceT
   );
 }
 
+function FinanceTourReturnedPanel() {
+  return (
+    <div className="space-y-4">
+      <div data-help="ea-revise-banner" className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-900 dark:bg-amber-950/40">
+        <p className="font-medium text-foreground">Needs revision</p>
+        <p data-help="ea-revise-remarks" className="text-foreground">
+          James Rivera, Department Head: “Funds needed by is inside the 3-day lead, and the lodging line has no Nature of Activity. Fix both and send it back.”
+        </p>
+        <p data-help="ea-revise-resume" className="text-xs text-muted-foreground">
+          Awaiting resubmit · will restart from Department Head.
+        </p>
+      </div>
+      <div data-help="ea-revise-actions" className="flex flex-wrap gap-2">
+        <span data-help="ea-revise-edit" className="inline-flex">
+          <Button type="button" size="sm" disabled>
+            Edit and resubmit
+          </Button>
+        </span>
+        <span data-help="ea-revise-same" className="inline-flex">
+          <Button type="button" size="sm" variant="outline" disabled>
+            Resubmit without changes
+          </Button>
+        </span>
+        <span data-help="ea-revise-cancel" className="inline-flex">
+          <Button type="button" size="sm" variant="outline" disabled>
+            Cancel request
+          </Button>
+        </span>
+      </div>
+      <div data-help="ea-revise-form" className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm">
+        <div>
+          <h2 className="text-base font-medium text-foreground">Edit the returned cash advance</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            The form opens with the same answers. Change only what the remarks asked for. Sample only — nothing is saved.
+          </p>
+        </div>
+        <label data-help="ea-revise-needed-by" className="block space-y-1.5 text-sm">
+          <span className="font-medium text-foreground">Funds needed by</span>
+          <Input disabled defaultValue="6 Nov 2026" />
+          <span className="text-xs text-muted-foreground">Moved out to clear the 3-day lead. Trip dates must still start on or after this day.</span>
+        </label>
+        <label data-help="ea-revise-nature" className="block space-y-1.5 text-sm">
+          <span className="font-medium text-foreground">Nature of Activity · lodging line</span>
+          <Input disabled defaultValue="Overnight near the Lipa sites" />
+          <span className="text-xs text-muted-foreground">This column is required on every forecast line.</span>
+        </label>
+        <div data-help="ea-revise-file" className="rounded-lg border border-dashed border-border px-3 py-2 text-sm">
+          <p className="font-medium text-foreground">Forecast support</p>
+          <p className="mt-1 text-xs text-muted-foreground">batangas-itinerary.pdf stays attached. Replace it here if the file was the problem.</p>
+        </div>
+        <div className="flex justify-end">
+          <span data-help="ea-revise-submit" className="inline-flex">
+            <Button type="button" size="sm" disabled>
+              Resubmit request
+            </Button>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function FinanceTourDetailScreen({ family }: { family: EApprovalFinanceTourFamily }) {
   const sample = eApprovalFinanceTourSample(family);
   const router = useRouter();
@@ -225,6 +293,7 @@ function FinanceTourDetailScreen({ family }: { family: EApprovalFinanceTourFamil
   const canApprove = usePermission([permissions.eApprovalApprove]);
   const canCreate = usePermission([permissions.eApprovalSubmissionsCreate]);
   const showDecideTab = canApprove || canCreate;
+  const returned = family === "cash_advance" && searchParams.get("sample") === "returned";
   const rawTab = searchParams.get("tab") ?? "request";
   const tab = rawTab === "decide" && !showDecideTab ? "request" : rawTab;
   const printPath = financeTourPrintPath(family);
@@ -260,6 +329,18 @@ function FinanceTourDetailScreen({ family }: { family: EApprovalFinanceTourFamil
           <p className="mt-1 text-xs text-muted-foreground">{sample.chainSummary}</p>
         </div>
       </div>
+      <ol className="mt-4 space-y-2">
+        {sample.workflowPreview.resolved_steps.map((step) => (
+          <li key={step.step_order} data-help={`ea-detail-chain-${step.step_order}`} className="text-sm text-foreground">
+            <span className="font-medium">
+              {step.step_order}. {step.label}
+            </span>
+            {step.resolved_user_name ? (
+              <span className="text-muted-foreground"> — {step.resolved_user_name}</span>
+            ) : null}
+          </li>
+        ))}
+      </ol>
       <div className="mt-4">
         <EApprovalWorkflowPathDiagram preview={sample.workflowPreview} compactDetails />
       </div>
@@ -273,7 +354,7 @@ function FinanceTourDetailScreen({ family }: { family: EApprovalFinanceTourFamil
           <p className="font-mono text-sm text-muted-foreground">{sample.documentNo}</p>
           <h1 className="text-[20px] font-semibold leading-7 tracking-tight text-foreground">{sample.formName}</h1>
         </div>
-        <EApprovalStatusBadge status="pending" kind="submission" />
+        <EApprovalStatusBadge status={returned ? "returned" : "pending"} kind="submission" />
       </header>
 
       <div data-help="ea-detail-summary" className="rounded-xl border border-border bg-card px-4 py-3 shadow-sm">
@@ -320,6 +401,8 @@ function FinanceTourDetailScreen({ family }: { family: EApprovalFinanceTourFamil
         </div>
       </div>
 
+      {returned ? <FinanceTourReturnedPanel /> : null}
+
       <Tabs
         value={tab}
         onValueChange={(value) => {
@@ -363,7 +446,7 @@ function FinanceTourDetailScreen({ family }: { family: EApprovalFinanceTourFamil
             <h2 className="text-base font-medium text-foreground">{sample.formName}</h2>
             <dl className="mt-4 grid gap-3 sm:grid-cols-2">
               {sample.facts.map((fact) => (
-                <div key={fact.label}>
+                <div key={fact.label} data-help={`ea-detail-field-${financeTourHelpSlug(fact.label)}`}>
                   <dt className="text-xs font-medium text-muted-foreground">{fact.label}</dt>
                   <dd className="mt-1 text-sm text-foreground">{fact.value}</dd>
                 </div>
@@ -400,7 +483,9 @@ function FinanceTourDetailScreen({ family }: { family: EApprovalFinanceTourFamil
             />
           </div>
 
-          <p className="text-sm text-muted-foreground">{sample.notes}</p>
+          <p data-help="ea-detail-notes" className="text-sm text-muted-foreground">
+            {sample.notes}
+          </p>
         </TabsContent>
 
         <TabsContent value="approvals" className="mt-4 space-y-4">

@@ -102,7 +102,8 @@ const GUIDE_TABS: Array<{ id: string; label: string; sections: Array<{ title: st
         body: "While a request is pending, the requestor can cancel it or send a follow-up to whoever is waiting. Approvers and reviewers sign on Decide.",
         points: [
           "Follow-up notifies pending approvers, or reviewers who have not acknowledged yet. A cooldown may apply.",
-          "Approve moves the request to the next step. Reject ends it. Request revision sends it back. A review step is Review, which does not approve or reject.",
+          "Approve moves to the next step. Reject ends it — file a new request if you still need the money. Request revision sends it back with required remarks.",
+          "On Needs revision, read the remarks, choose Edit and resubmit, fix the fields that were named, then Resubmit request. Status returns to Pending.",
           "The printed page is landscape and includes the expense grid. Liquidation also prints the settlement.",
         ],
       },

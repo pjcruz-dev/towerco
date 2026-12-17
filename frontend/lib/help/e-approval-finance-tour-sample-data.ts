@@ -75,6 +75,14 @@ const CHAINS: Record<EApprovalFinanceTourFamily, ChainStep[]> = {
 
 export type FinanceTourMoneyRow = { label: string; value: string };
 
+export function financeTourHelpSlug(label: string): string {
+  return label
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 export type FinanceTourSample = {
   family: EApprovalFinanceTourFamily;
   formName: string;
@@ -213,14 +221,17 @@ const CA_COLUMNS = [
   "To site / location",
   "Expense type",
   "Amount",
+  "Nature of Activity",
   "VAT treatment",
   "VAT",
+  "Non-VATable",
+  "VATable, net of VAT",
 ];
 
 const CA_ROWS = [
-  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Lipa", "Transportation - Land", "4,500.00", "VATable", "540.00"],
-  ["3 Nov 2026 – 5 Nov 2026", "Lipa", "Batangas", "Lodging", "8,000.00", "VATable", "960.00"],
-  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Batangas", "Per Diem", "6,000.00", "Non-VATable", "0.00"],
+  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Lipa", "Transportation - Land", "4,500.00", "Travel between Batangas and Lipa", "VATable", "540.00", "0.00", "4,500.00"],
+  ["3 Nov 2026 – 5 Nov 2026", "Lipa", "Batangas", "Lodging", "8,000.00", "Overnight near the Lipa sites", "VATable", "960.00", "0.00", "8,000.00"],
+  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Batangas", "Per Diem", "6,000.00", "Meals for the survey days", "Non-VATable", "0.00", "6,000.00", "0.00"],
 ];
 
 const LQ_COLUMNS = [
@@ -229,18 +240,21 @@ const LQ_COLUMNS = [
   "To site / location",
   "OR No",
   "Supplier/Payee",
+  "TIN",
+  "Description",
   "Expense type",
   "Amount",
   "Forecast amount",
+  "Nature of Activity",
   "VAT treatment",
   "VAT",
   "Variance reason",
 ];
 
 const LQ_ROWS = [
-  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Lipa", "OR-8811", "South Luzon Transport", "Transportation - Land", "4,000.00", "4,500.00", "VATable", "480.00", "Shared vehicle"],
-  ["3 Nov 2026 – 5 Nov 2026", "Lipa", "Batangas", "OR-8820", "Casa Lipa", "Lodging", "7,200.00", "8,000.00", "VATable", "864.00", "Shorter stay"],
-  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Batangas", "—", "Employee", "Per Diem", "5,000.00", "6,000.00", "Non-VATable", "0.00", "One less day"],
+  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Lipa", "OR-8811", "South Luzon Transport", "123-456-789-000", "Land transport for the survey", "Transportation - Land", "4,000.00", "4,500.00", "Travel between Batangas and Lipa", "VATable", "480.00", "Shared vehicle"],
+  ["3 Nov 2026 – 5 Nov 2026", "Lipa", "Batangas", "OR-8820", "Casa Lipa", "987-654-321-000", "Two nights near the sites", "Lodging", "7,200.00", "8,000.00", "Overnight near the Lipa sites", "VATable", "864.00", "Shorter stay"],
+  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Batangas", "—", "Employee", "—", "Meals for the survey days", "Per Diem", "5,000.00", "6,000.00", "Meals for the survey days", "Non-VATable", "0.00", "One less day"],
 ];
 
 const RE_COLUMNS = [
@@ -274,7 +288,7 @@ function buildCashAdvance(): FinanceTourSample {
     { key: "requested_amount", label: "Requested amount", value: "18,500.00" },
     { key: "vat_total", label: "VAT", value: "1,500.00" },
     { key: "non_vatable_total", label: "Non-VATable", value: "6,000.00" },
-    { key: "vatable_net", label: "VATable, net of VAT", value: "11,000.00" },
+    { key: "vatable_net", label: "VATable, net of VAT", value: "12,500.00" },
     { key: "notes", label: "Notes", value: "Release before 3 Nov so the team can travel on the first day." },
   ];
   const base = {
@@ -306,7 +320,7 @@ function buildCashAdvance(): FinanceTourSample {
       { label: "Requested amount", value: "18,500.00" },
       { label: "VAT", value: "1,500.00" },
       { label: "Non-VATable", value: "6,000.00" },
-      { label: "VATable, net of VAT", value: "11,000.00" },
+      { label: "VATable, net of VAT", value: "12,500.00" },
     ],
     relatedTitle: "Liquidations",
     relatedBody: "No liquidation yet. After release, file a liquidation against this document. A new cash advance stays blocked while this one is still open.",

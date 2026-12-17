@@ -7,6 +7,8 @@ import type {
 } from "@/lib/help/e-approval-live-tour";
 import {
   E_APPROVAL_FINANCE_TOUR_FAMILY_SLUG,
+  eApprovalFinanceTourSample,
+  financeTourHelpSlug,
   type EApprovalFinanceTourFamily,
 } from "@/lib/help/e-approval-finance-tour-sample-data";
 
@@ -104,6 +106,11 @@ export const E_APPROVAL_FINANCE_TOUR_CHAPTER_STARTS: EApprovalTourChapterStart[]
     audience: "approver",
   },
   { id: "decide", how: "E-Forms → Approvals → Decide tab on the cash advance", audience: "approver" },
+  {
+    id: "revise",
+    how: "Needs revision → read remarks → Edit and resubmit → Resubmit request",
+    audience: "requestor",
+  },
 ];
 
 function visible(step: LiveTourStep, capabilities: EApprovalTourCapabilities): boolean {
@@ -111,6 +118,166 @@ function visible(step: LiveTourStep, capabilities: EApprovalTourCapabilities): b
   if (audience === "approver") return capabilities.canApprove;
   if (audience === "requestor") return capabilities.canCreate;
   return true;
+}
+
+const HEADER_FIELD_COPY: Record<string, string> = {
+  Subsidiary:
+    "Choose ATC or ADIC. The printed letterhead uses that subsidiary. On a cash advance this locks once a forecast line exists, so set it before you add lines. Sites on each line are limited to this subsidiary.",
+  "Funds needed by":
+    "The day the cash must be released. It has to be at least 3 days from today. Trip dates on the forecast lines cannot start before this date.",
+  Purpose:
+    "One sentence on why the money is needed. Approvers read this before the lines. On a liquidation it is copied from the cash advance and you cannot edit it.",
+  "Cash advance document no.":
+    "Filled when you pick the released cash advance above. You do not type the number.",
+  "Date submitted for liquidation": "The day you are filing this liquidation. Required.",
+};
+
+const LINE_COLUMN_COPY: Record<string, string> = {
+  "From date – To date":
+    "The trip dates for this line. On a cash advance the start cannot be before Funds needed by.",
+  "From site / location":
+    "Where the line starts. You can pick more than one site. The list is limited to the subsidiary on the form.",
+  "To site / location": "Where the line ends. You can pick more than one site, same subsidiary list.",
+  "Expense type":
+    "Transportation (Land, Sea, Air), Gasoline, Lodging, Per Diem, Car Rental, or Others. Per Diem is non-VATable. The others are VATable unless you mark the line Non-VATable.",
+  Amount: "What this line costs. On a cash advance it is the forecast. On a liquidation or reimbursement it is what was actually spent. The total is the sum of this column.",
+  "Nature of Activity":
+    "Why this line exists. Required on a cash advance, and you type it. On a liquidation it is copied from the forecast and locked.",
+  "VAT treatment": "VATable or Non-VATable. This drives the VAT, Non-VATable, and net columns. You do not type those.",
+  VAT: "Calculated from the Amount and the VAT rate in E-Forms settings. Locked.",
+  "Non-VATable": "The part of the line that has no VAT. Locked. A Non-VATable line, including Per Diem, lands here.",
+  "VATable, net of VAT": "The VATable amount after VAT is taken out. Locked.",
+  "OR No": "Official receipt number for this line. Required on liquidation and reimbursement. Use a dash only when there is no receipt, such as per diem.",
+  "Supplier/Payee": "Who was paid. The hotel, the transport operator, or the employee for per diem.",
+  TIN: "Tax identification number of the supplier. Enter it when the receipt shows one.",
+  Description: "What was bought, in a short phrase. Reimbursement asks for this on every line.",
+  "Forecast amount": "The amount from the linked cash advance for this line. Locked. Compare it with Amount.",
+  "Variance reason": "Required when Amount is not the forecast. Say why it is lower or higher, in plain language.",
+};
+
+const TOTAL_COPY: Record<string, string> = {
+  "Requested amount":
+    "Sum of the Amount column. This is the cash Finance or Treasury releases. You do not type it.",
+  "Total expenses":
+    "Sum of the Amount column. On a liquidation this cannot exceed the cash advance open balance. Pending liquidations count against that balance. Rejected ones do not. On a reimbursement this is what gets paid.",
+  VAT: "Sum of the VAT column. Calculated.",
+  "Non-VATable": "Sum of the non-VATable amounts. Calculated.",
+  "VATable, net of VAT": "Sum of the net VATable amounts. Calculated.",
+  "Cash released": "The amount released on the linked cash advance. Filled for you.",
+  "Settlement amount":
+    "Total expenses minus cash released. A positive number means pay the employee the extra. A negative number means the employee surrenders the unused cash.",
+  Settlement: "The same difference in words: pay, or surrender, and the amount.",
+};
+
+function insertAfter(steps: LiveTourStep[], afterId: string, extra: LiveTourStep[]): void {
+  if (extra.length === 0) return;
+  const index = steps.findIndex((step) => step.id === afterId);
+  if (index === -1) {
+    steps.push(...extra);
+    return;
+  }
+  steps.splice(index + 1, 0, ...extra);
+}
+
+function labeledSteps(
+  family: EApprovalFinanceTourFamily,
+  id: (suffix: string) => string,
+  chapter: LiveTourStep["chapter"],
+  path: string,
+  prefix: string,
+  labels: string[],
+  copy: Record<string, string>,
+  targetFor: (label: string) => string,
+): LiveTourStep[] {
+  return labels.map((label) => ({
+    id: id(`${prefix}-${financeTourHelpSlug(label)}`),
+    chapter,
+    path,
+    entryPath: path,
+    target: targetFor(label),
+    title: label,
+    body: copy[label] ?? label,
+    audience: path.includes("/request/") ? "requestor" : "all",
+  }));
+}
+
+function chainStepsFor(
+  family: EApprovalFinanceTourFamily,
+  id: (suffix: string) => string,
+  chapter: LiveTourStep["chapter"],
+  path: string,
+): LiveTourStep[] {
+  const chains: Record<EApprovalFinanceTourFamily, Array<{ title: string; body: string }>> = {
+    cash_advance: [
+      {
+        title: "1 · Department Head",
+        body: "Your manager. They check that the trip is real and the forecast is reasonable. They can approve, reject, or send it back for you to fix.",
+      },
+      {
+        title: "2 · Finance",
+        body: "Finance reviews the lines and the VAT. On a review step they comment and sign. That acknowledgement is not the release.",
+      },
+      {
+        title: "3 · CFO",
+        body: "The CFO approves the amount. They can still reject it or send it back.",
+      },
+      {
+        title: "4 · Release cash",
+        body: "Finance or Treasury releases the full requested amount. This is not a partial release. After this, the advance can be liquidated, and another cash advance stays blocked until it is settled.",
+      },
+    ],
+    liquidation: [
+      {
+        title: "1 · Department Head",
+        body: "Your manager checks the receipts against the trip they already approved on the cash advance.",
+      },
+      {
+        title: "2 · Finance",
+        body: "Finance reviews the official receipts, the TIN, and any variance against the forecast.",
+      },
+      {
+        title: "3 · CFO",
+        body: "The CFO sees the difference: money to pay you, or money you must surrender.",
+      },
+      {
+        title: "4 · Finance validation",
+        body: "Finance confirms the receipts and the settlement figure before money moves.",
+      },
+      {
+        title: "5 · Settlement",
+        body: "Finance or Treasury records the surrender, or pays you the extra. A rejected liquidation does not reduce the open balance.",
+      },
+    ],
+    reimbursement: [
+      {
+        title: "1 · Department Head",
+        body: "Your manager confirms the out-of-pocket expense was for work. There is no cash advance behind this form.",
+      },
+      {
+        title: "2 · Finance",
+        body: "Finance checks the receipts, the supplier, and the VAT.",
+      },
+      {
+        title: "3 · CFO",
+        body: "The CFO approves the total to be paid.",
+      },
+      {
+        title: "4 · Payment",
+        body: "Finance or Treasury pays the total expenses. Nothing is released in advance, and no open balance changes.",
+      },
+    ],
+  };
+
+  return chains[family].map((step, index) => ({
+    id: id(`chain-${index + 1}`),
+    chapter,
+    path,
+    entryPath: path,
+    query: { tab: "approvals" },
+    target: `ea-detail-chain-${index + 1}`,
+    title: step.title,
+    body: step.body,
+  }));
 }
 
 function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
@@ -186,7 +353,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
       autoNavFrom: "ea-picker-start",
       target: "ea-compose-parent",
       title: "Cash advance to liquidate",
-      body: "Choose one released cash advance. The document number, purpose, subsidiary, and cash released fill in from that parent. You can only liquidate an advance that still has open balance.",
+      body: "Cash advance and liquidation are a pair. File the cash advance first. After it is released, pick that document here. You cannot liquidate an advance that is not released, or one with no open balance. The document number, purpose, and cash released fill in from it. Reimbursement is not this pair — that form has no parent.",
       audience: "requestor",
     });
   }
@@ -508,6 +675,95 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
     );
   }
 
+  const sample = eApprovalFinanceTourSample(family);
+  const composeAudience = {
+    chapter,
+    path: compose,
+    labels: sample.facts.map((fact) => fact.label),
+  };
+  insertAfter(
+    steps,
+    id("compose-fields"),
+    labeledSteps(family, id, chapter, compose, "field", composeAudience.labels, HEADER_FIELD_COPY, (label) => `ea-compose-field-${financeTourHelpSlug(label)}`),
+  );
+  insertAfter(
+    steps,
+    id("compose-lines"),
+    labeledSteps(family, id, chapter, compose, "col", sample.columns, LINE_COLUMN_COPY, (label) => `ea-compose-lines-col-${financeTourHelpSlug(label)}`),
+  );
+  insertAfter(
+    steps,
+    id("compose-totals"),
+    labeledSteps(family, id, chapter, compose, "total", sample.totals.map((row) => row.label), TOTAL_COPY, (label) => `ea-compose-totals-item-${financeTourHelpSlug(label)}`),
+  );
+  if (sample.settlement) {
+    insertAfter(
+      steps,
+      id("compose-settlement"),
+      labeledSteps(
+        family,
+        id,
+        chapter,
+        compose,
+        "settle",
+        sample.settlement.map((row) => row.label),
+        TOTAL_COPY,
+        (label) => `ea-compose-settlement-item-${financeTourHelpSlug(label)}`,
+      ),
+    );
+  }
+  insertAfter(steps, id("compose-upload"), [
+    {
+      id: id("compose-notes"),
+      chapter,
+      path: compose,
+      entryPath: compose,
+      target: "ea-compose-notes",
+      title: "Notes",
+      body: "Optional. Use it for anything the lines do not say — when the cash must be released, or that unused cash will be surrendered.",
+      audience: "requestor",
+    },
+  ]);
+  insertAfter(
+    steps,
+    id("detail-fields"),
+    labeledSteps(
+      family,
+      id,
+      chapter,
+      detail,
+      "view",
+      sample.facts.map((fact) => fact.label),
+      HEADER_FIELD_COPY,
+      (label) => `ea-detail-field-${financeTourHelpSlug(label)}`,
+    ).map((step) => ({
+      ...step,
+      audience: "all" as const,
+      title: `View · ${step.title}`,
+      body: `On the request this is read-only. ${step.body}`,
+    })),
+  );
+  insertAfter(
+    steps,
+    id("detail-totals"),
+    labeledSteps(
+      family,
+      id,
+      chapter,
+      detail,
+      "view-total",
+      sample.totals.map((row) => row.label),
+      TOTAL_COPY,
+      (label) => `ea-detail-totals-item-${financeTourHelpSlug(label)}`,
+    ).map((step) => ({ ...step, audience: "all" as const })),
+  );
+  const chain = chainStepsFor(family, id, chapter, detail);
+  if (steps.some((step) => step.id === id("detail-workflow"))) {
+    insertAfter(steps, id("detail-workflow"), chain);
+  } else {
+    steps.push(...chain);
+  }
+
   return steps;
 }
 
@@ -691,7 +947,7 @@ const followUpSteps: LiveTourStep[] = [
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
     autoNavFrom: "ea-submissions-card-actions",
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-detail-decide-tab",
     title: "Open Decide",
     body: "On a pending request you own, Decide is where Cancel and Follow-up live.",
@@ -704,7 +960,7 @@ const followUpSteps: LiveTourStep[] = [
     chapter: "follow_up",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-detail-requestor-actions",
     title: "Requestor actions",
     body: "While the cash advance is pending — including before release — cancel it or nudge the current approvers.",
@@ -716,7 +972,7 @@ const followUpSteps: LiveTourStep[] = [
     chapter: "follow_up",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-detail-cancel",
     title: "Cancel the request",
     body: "Cancel withdraws a pending cash advance, liquidation, or reimbursement so approvers no longer need to act.",
@@ -728,7 +984,7 @@ const followUpSteps: LiveTourStep[] = [
     chapter: "follow_up",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-detail-follow-up",
     title: "Manual follow-up",
     body: "Follow-up emails and notifies everyone still waiting on the current step: pending approvers, or reviewers who have not acknowledged yet. A cooldown may apply.",
@@ -874,7 +1130,7 @@ const decideSteps: LiveTourStep[] = [
     chapter: "decide",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-detail-decide-tab",
     title: "Decide tab",
     body: "On a pending cash advance, liquidation, or reimbursement, Decide is where you sign. An approval step is Approve, Reject, or Request revision. A review step is Review.",
@@ -886,7 +1142,7 @@ const decideSteps: LiveTourStep[] = [
     chapter: "decide",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-decide-panel",
     title: "Your decision",
     body: "Signature, remarks, and the action for this step. On a review step the title is Your review and the action is Review. Sample UI during the tour is not saved.",
@@ -897,7 +1153,7 @@ const decideSteps: LiveTourStep[] = [
     chapter: "decide",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-decide-signature",
     title: "Your signature",
     body: "A signature saved on My E-Forms profile is used automatically and this block stays hidden. Otherwise draw, type, or upload, then accept consent.",
@@ -909,7 +1165,7 @@ const decideSteps: LiveTourStep[] = [
     chapter: "decide",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-decide-signature-modes",
     title: "Draw, Type, or Upload",
     body: "Choose how to capture the signature for this decision.",
@@ -921,7 +1177,7 @@ const decideSteps: LiveTourStep[] = [
     chapter: "decide",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-decide-signature-pad",
     title: "Signature pad",
     body: "Draw, type your name, or choose an image.",
@@ -933,7 +1189,7 @@ const decideSteps: LiveTourStep[] = [
     chapter: "decide",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-decide-approve",
     title: "Signature consent",
     body: "Approve opens a confirmation. Check both consent boxes. Confirm stays off until both are checked.",
@@ -944,7 +1200,7 @@ const decideSteps: LiveTourStep[] = [
     chapter: "decide",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-decide-remarks",
     title: "Remarks",
     body: "Optional for Approve. Required (min 5 characters) for Reject or Request revision. On a liquidation, use remarks when you question the variance or the settlement.",
@@ -955,11 +1211,146 @@ const decideSteps: LiveTourStep[] = [
     chapter: "decide",
     path: CA_DETAIL,
     entryPath: CA_DETAIL,
-    query: { tab: "decide" },
+    query: { tab: "decide", sample: "" },
     target: "ea-decide-actions",
     title: "Approve, Reject, Revision",
-    body: "Approve moves the cash advance toward release (or a liquidation toward settlement, or a reimbursement toward payment). Reject ends it. Request revision sends it back. A review step replaces these three with Review.",
+    body: "Three different endings. The next steps take them one at a time. A review step replaces these three with Review.",
     audience: "approver",
+  },
+  {
+    id: "decide-approve",
+    chapter: "decide",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "decide", sample: "" },
+    target: "ea-decide-approve",
+    title: "Approve",
+    body: "Approve moves one step forward. A cash advance goes Department Head → Finance → CFO → Release cash, and release pays the full requested amount. A liquidation goes on to Finance validation, then Settlement: pay the employee if the difference is positive, or record the surrender if it is negative. A reimbursement ends in Payment of the total. Remarks are optional. Your signature is required.",
+    audience: "approver",
+  },
+  {
+    id: "decide-reject",
+    chapter: "decide",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "decide", sample: "" },
+    target: "ea-decide-reject",
+    title: "Decline",
+    body: "Reject ends the request. Status becomes Rejected. The requestor cannot edit a rejected request — they file a new one if they still need the money. Remarks are required, at least 5 characters, and should say why. A rejected liquidation does not reduce the cash advance open balance.",
+    audience: "approver",
+  },
+  {
+    id: "decide-return",
+    chapter: "decide",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "decide", sample: "" },
+    target: "ea-decide-revision",
+    title: "Return for revision",
+    body: "Request revision sends it back. Status becomes Needs revision. Remarks are required and must say what to change — a date, a line, a missing receipt. The chain can restart from Department Head. The requestor edits and resubmits. That path is the next chapter.",
+    audience: "approver",
+  },
+];
+
+const reviseSteps: LiveTourStep[] = [
+  {
+    id: "revise-open",
+    chapter: "revise",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "request", sample: "returned" },
+    target: "ea-revise-banner",
+    title: "A returned request",
+    body: "When someone chooses Request revision, you find the cash advance, liquidation, or reimbursement under E-Forms → Submissions, status Needs revision, or on Overview → Needs my attention. This sample is that cash advance. Nothing here is saved.",
+    audience: "requestor",
+  },
+  {
+    id: "revise-remarks",
+    chapter: "revise",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "request", sample: "returned" },
+    target: "ea-revise-remarks",
+    title: "Read the remarks",
+    body: "Read this before you change anything. The sample says the date is inside the 3-day lead and the lodging line is missing Nature of Activity. Real remarks come from the person who returned it.",
+    audience: "requestor",
+  },
+  {
+    id: "revise-resume",
+    chapter: "revise",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "request", sample: "returned" },
+    target: "ea-revise-resume",
+    title: "Where it resumes",
+    body: "The banner says where the chain continues after you resubmit. This one restarts at Department Head. Another return may say it resumes at a later step. Do not guess — read the banner.",
+    audience: "requestor",
+  },
+  {
+    id: "revise-choices",
+    chapter: "revise",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "request", sample: "returned" },
+    target: "ea-revise-actions",
+    title: "Three choices",
+    body: "Edit and resubmit when something must change. Resubmit without changes when the remarks need no edit and you still want it back in the workflow. Cancel request when you no longer need the money.",
+    audience: "requestor",
+  },
+  {
+    id: "revise-edit",
+    chapter: "revise",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "request", sample: "returned" },
+    target: "ea-revise-edit",
+    title: "Edit and resubmit",
+    body: "Opens the same form with your answers filled in. Change only what the remarks asked for.",
+    audience: "requestor",
+  },
+  {
+    id: "revise-needed-by",
+    chapter: "revise",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "request", sample: "returned" },
+    target: "ea-revise-needed-by",
+    title: "Fix Funds needed by",
+    body: "The sample date moves to 6 Nov 2026 so it clears the 3-day lead. Trip dates on the lines still have to start on or after this day.",
+    audience: "requestor",
+  },
+  {
+    id: "revise-nature",
+    chapter: "revise",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "request", sample: "returned" },
+    target: "ea-revise-nature",
+    title: "Fix the line",
+    body: "Nature of Activity was empty on the lodging line. Type what the night was for. Leave the other lines alone if the remarks did not mention them.",
+    audience: "requestor",
+  },
+  {
+    id: "revise-file",
+    chapter: "revise",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "request", sample: "returned" },
+    target: "ea-revise-file",
+    title: "Replace a file only if asked",
+    body: "The itinerary stays attached. Replace a file when the remarks say the attachment is wrong. Do not remove receipts that were already accepted.",
+    audience: "requestor",
+  },
+  {
+    id: "revise-submit",
+    chapter: "revise",
+    path: CA_DETAIL,
+    entryPath: CA_DETAIL,
+    query: { tab: "request", sample: "returned" },
+    target: "ea-revise-submit",
+    title: "Resubmit request",
+    body: "Sends it back into the workflow. Status returns to Pending. It waits at the step named on the banner — here, Department Head again. Track it from Submissions.",
+    audience: "requestor",
   },
 ];
 
@@ -991,6 +1382,7 @@ export const eApprovalFinanceLiveTour: LiveTourDefinition = {
     ...approvalSteps,
     ...signatureSteps,
     ...decideSteps,
+    ...reviseSteps,
     completeStep(),
   ],
 };

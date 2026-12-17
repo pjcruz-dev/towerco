@@ -26,6 +26,13 @@ describe("finance E-Forms tour", () => {
     expect(steps.some((step) => step.id === "fin-lq-detail-settlement")).toBe(true);
     expect(steps.some((step) => step.id === "fin-re-detail-related")).toBe(true);
     expect(steps.some((step) => step.id === "fin-ca-compose-parent")).toBe(false);
+    expect(steps.some((step) => step.id === "fin-ca-field-funds-needed-by")).toBe(true);
+    expect(steps.some((step) => step.id === "fin-ca-col-nature-of-activity")).toBe(true);
+    expect(steps.some((step) => step.id === "fin-lq-col-variance-reason")).toBe(true);
+    expect(steps.some((step) => step.id === "fin-lq-settle-settlement-amount")).toBe(true);
+    expect(steps.some((step) => step.id === "fin-re-col-or-no")).toBe(true);
+    expect(steps.some((step) => step.id === "decide-reject")).toBe(true);
+    expect(steps.some((step) => step.id === "revise-edit")).toBe(true);
     expect(new Set(steps.map((step) => step.id)).size).toBe(steps.length);
     expect(steps.every((step) => step.path.includes("tour-sample"))).toBe(false);
   });
@@ -36,9 +43,11 @@ describe("finance E-Forms tour", () => {
 
     expect(requestorSteps.some((step) => step.id === "fin-ca-new")).toBe(true);
     expect(requestorSteps.some((step) => step.id === "decide-actions")).toBe(false);
+    expect(requestorSteps.some((step) => step.id === "revise-submit")).toBe(true);
     expect(approverSteps.some((step) => step.id === "fin-ca-new")).toBe(false);
     expect(approverSteps.some((step) => step.id === "fin-ca-detail-header")).toBe(true);
-    expect(approverSteps.some((step) => step.id === "decide-actions")).toBe(true);
+    expect(approverSteps.some((step) => step.id === "decide-approve")).toBe(true);
+    expect(approverSteps.some((step) => step.id === "revise-edit")).toBe(false);
   });
 
   it("starts a liquidation chapter on the finance tour, not Document Approval", () => {

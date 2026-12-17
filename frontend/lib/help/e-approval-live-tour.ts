@@ -31,6 +31,7 @@ export type LiveTourChapterId =
   | "cash_advance"
   | "liquidation"
   | "reimbursement"
+  | "revise"
   | "complete";
 
 export const LIVE_TOUR_CHAPTER_LABELS: Record<LiveTourChapterId, string> = {
@@ -47,6 +48,7 @@ export const LIVE_TOUR_CHAPTER_LABELS: Record<LiveTourChapterId, string> = {
   cash_advance: "Cash advance",
   liquidation: "Liquidation",
   reimbursement: "Reimbursement",
+  revise: "Edit and resubmit",
   complete: "Finish",
 };
 
@@ -274,6 +276,9 @@ export function chapterForEApprovalStepId(stepId: string): LiveTourChapterId {
   if (stepId === "nav-decide-approvals" || stepId.startsWith("decide-")) {
     return "decide";
   }
+  if (stepId.startsWith("revise-")) {
+    return "revise";
+  }
   if (stepId === "tour-complete") {
     return "complete";
   }
@@ -346,7 +351,8 @@ export function buildTourSearchParams(
   params.set(LIVE_TOUR_STEP_QUERY, String(stepIndex));
   if (step.query) {
     for (const [key, value] of Object.entries(step.query)) {
-      params.set(key, value);
+      if (value === "") params.delete(key);
+      else params.set(key, value);
     }
   }
   return params;
