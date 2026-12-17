@@ -1195,21 +1195,20 @@ export function resolveLiveTour(
   return base;
 }
 
-const EDCS_AUTHOR_STEP_IDS = new Set([
-  "edcs-register-new",
-  "edcs-sample-identity",
-  "edcs-sample-approver",
-  "edcs-sample-file",
-  "edcs-sample-submit",
-  "edcs-sample-after",
-  "edcs-sample-revision-how",
-]);
+function edcsStepIsAuthorOnly(stepId: string): boolean {
+  return (
+    stepId === "edcs-register-new" ||
+    stepId.startsWith("edcs-sample-") ||
+    stepId.startsWith("edcs-revision-") ||
+    stepId.startsWith("edcs-revise-")
+  );
+}
 
 function resolveEdcsTourSteps(steps: LiveTourStep[], capabilities: LiveTourCapabilities): LiveTourStep[] {
   const allows = capabilities.allowsDocumentPath;
   const canAuthor = capabilities.canCreateControlledDocument !== false;
   const visible = steps.filter((step) => {
-    if (!canAuthor && (EDCS_AUTHOR_STEP_IDS.has(step.id) || step.id.startsWith("edcs-revision-"))) {
+    if (!canAuthor && edcsStepIsAuthorOnly(step.id)) {
       return false;
     }
     const path = step.entryPath ?? step.path;
@@ -1234,7 +1233,7 @@ function resolveEdcsTourSteps(steps: LiveTourStep[], capabilities: LiveTourCapab
     if (!hasFiles) {
       return {
         ...step,
-        body: "Create: Register → New controlled document → title, type, department, proposed effective date, reviewers, PDF → Submit request → open the request under Approvals. Revision: back on the register → Actions → Submit revision. Approve publishes it. Files is not on this role, so that step was left out. Finish tour closes this guide. The samples were not saved.",
+        body: "Create fills each field, then Submit request. Approve publishes it. Reject ends it. Request revision sends it back to edit and resubmit. Revision starts from Actions on a published row. Files is not on this role, so that step was left out. Finish tour closes this guide. The samples were not saved.",
       };
     }
     return step;

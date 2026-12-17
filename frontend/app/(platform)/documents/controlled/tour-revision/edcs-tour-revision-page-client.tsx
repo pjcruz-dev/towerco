@@ -21,6 +21,7 @@ function TourRevisionInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tourActive = isEdcsTourActive(searchParams);
+  const returned = searchParams.get("sample") === "returned";
 
   useEffect(() => {
     if (!tourActive) {
@@ -62,8 +63,8 @@ function TourRevisionInner() {
         <Input id="edcs-revision-effective" type="date" disabled readOnly defaultValue="2026-08-01" />
       </section>
 
-      <section data-help="edcs-revision-change" className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm">
-        <div className="space-y-1.5">
+      <section className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm">
+        <div className="space-y-1.5" data-help="edcs-revision-details">
           <label htmlFor="edcs-revision-details" className="text-sm font-medium text-foreground">
             Details of change
           </label>
@@ -76,7 +77,7 @@ function TourRevisionInner() {
             className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="space-y-1.5" data-help="edcs-revision-reason">
           <label htmlFor="edcs-revision-reason" className="text-sm font-medium text-foreground">
             Reason for change
           </label>
@@ -122,16 +123,22 @@ function TourRevisionInner() {
         <p className="text-xs text-muted-foreground">Up to 5 files · PDF · max 25 MB per file. The sample file is not uploaded.</p>
       </section>
 
-      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4" data-help="edcs-revision-submit">
-        <Button type="button" size="sm" variant="outline" disabled>
-          Cancel
-        </Button>
-        <Button type="button" size="sm" variant="outline" disabled>
-          Save draft
-        </Button>
-        <Button type="button" size="sm" disabled>
-          Submit request
-        </Button>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+        <span data-help="edcs-revision-cancel" className="inline-flex">
+          <Button type="button" size="sm" variant="outline" disabled>
+            Cancel
+          </Button>
+        </span>
+        <span data-help="edcs-revision-draft" className="inline-flex">
+          <Button type="button" size="sm" variant="outline" disabled>
+            Save draft
+          </Button>
+        </span>
+        <span data-help="edcs-revision-submit" className="inline-flex">
+          <Button type="button" size="sm" disabled>
+            Submit request
+          </Button>
+        </span>
       </div>
 
       <section data-help="edcs-revision-request" className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-sm">
@@ -141,12 +148,67 @@ function TourRevisionInner() {
             <p className="font-mono text-2xl font-semibold tabular-nums tracking-tight text-foreground">DCF-0043</p>
             <p className="mt-1 text-sm text-muted-foreground">Revision of ATC-FAD-P-001</p>
           </div>
-          <EApprovalStatusBadge status="pending" kind="submission" />
+          <EApprovalStatusBadge status={returned ? "returned" : "pending"} kind="submission" />
         </div>
-        <p className="text-sm text-muted-foreground">
-          Waiting on the reviewers you ticked. Approve publishes Rev 2 on the register. Send back returns this request
-          so you can correct it and submit again.
-        </p>
+        <dl className="grid gap-3 border-t border-border pt-3 text-sm sm:grid-cols-2">
+          <div data-help="edcs-revision-request-number">
+            <dt className="text-xs font-medium text-muted-foreground">Request</dt>
+            <dd className="mt-0.5 font-mono text-foreground">DCF-0043</dd>
+          </div>
+          <div data-help="edcs-revision-request-doc">
+            <dt className="text-xs font-medium text-muted-foreground">Document</dt>
+            <dd className="mt-0.5 text-foreground">ATC-FAD-P-001 · Rev 1</dd>
+          </div>
+          <div data-help="edcs-revision-request-date">
+            <dt className="text-xs font-medium text-muted-foreground">Proposed Effective date</dt>
+            <dd className="mt-0.5 text-foreground">01 Aug 2026</dd>
+          </div>
+          <div data-help="edcs-revision-request-waiting">
+            <dt className="text-xs font-medium text-muted-foreground">Waiting on</dt>
+            <dd className="mt-0.5 text-foreground">Alvin Toventino</dd>
+          </div>
+        </dl>
+        <div data-help="edcs-revision-decide" className="flex flex-wrap gap-2 border-t border-border pt-3">
+          <span data-help="edcs-revision-approve" className="inline-flex">
+            <Button type="button" size="sm" disabled>
+              Approve
+            </Button>
+          </span>
+          <span data-help="edcs-revision-reject" className="inline-flex">
+            <Button type="button" size="sm" variant="destructive" disabled>
+              Reject
+            </Button>
+          </span>
+          <span data-help="edcs-revision-return" className="inline-flex">
+            <Button type="button" size="sm" variant="outline" disabled>
+              Request revision
+            </Button>
+          </span>
+        </div>
+        {returned ? (
+          <div data-help="edcs-revision-returned" className="space-y-3 border-t border-border pt-3">
+            <p data-help="edcs-revision-returned-remarks" className="text-sm text-foreground">
+              Alvin Toventino: “Details of change must name the old threshold and the new one.”
+            </p>
+            <label data-help="edcs-revision-returned-details" className="block space-y-1.5 text-sm">
+              <span className="font-medium text-foreground">Details of change</span>
+              <textarea
+                disabled
+                readOnly
+                rows={2}
+                defaultValue="PCF threshold moves from 50,000 to 75,000. CRF threshold stays 20,000."
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+              />
+            </label>
+            <div className="flex justify-end">
+              <span data-help="edcs-revision-returned-submit" className="inline-flex">
+                <Button type="button" size="sm" disabled>
+                  Resubmit request
+                </Button>
+              </span>
+            </div>
+          </div>
+        ) : null}
       </section>
     </div>
   );
