@@ -26,7 +26,6 @@ import { PaginatedListFooter } from "@/components/registry/paginated-list-footer
 import { RegistryDataTableView } from "@/components/registry/registry-data-table-view";
 import { DataListCard } from "@/components/ui/data-list-card";
 import { RefreshingHint } from "@/components/ui/refreshing-hint";
-import { resolveLiveTour } from "@/lib/help/e-approval-live-tour";
 import { fetchControlledDocuments } from "@/lib/api/modules/controlled-documents-api";
 import { getErrorMessage } from "@/lib/api/error";
 import { permissions } from "@/lib/rbac/permissions";
@@ -197,32 +196,19 @@ export function ControlledDocumentsPageClient() {
     [openDocument],
   );
 
-  const tourStepIndex = Number.parseInt(searchParams.get("tourStep") ?? "", 10);
-  const revealRevisionMenu = useMemo(() => {
-    const tour = resolveLiveTour(searchParams.get("tour"), {
-      canApprove: false,
-      canCreate: false,
-      allowsDocumentPath: preview.allowsHref,
-      canCreateControlledDocument:
-        preview.allowsPermission(permissions.documentsControlledCreate) && canCreate,
-    });
-    return tour?.id === "edcs" && tour.steps[tourStepIndex]?.id === "edcs-revision-menu";
-  }, [canCreate, preview.allowsHref, preview.allowsPermission, searchParams, tourStepIndex]);
-
   const columns = useMemo(() => {
     const all = createControlledDocumentsTableColumns({
       canCreate,
       canCorrect,
       onOpen: openDocument,
       onEdit: editDocument,
-      revealRevisionMenu,
     });
     return all.filter((column) => {
       const id = column.id ?? "";
       if (id === "actions") return access.allows("view");
       return access.visible(id, "table");
     });
-  }, [access, canCreate, canCorrect, editDocument, openDocument, revealRevisionMenu]);
+  }, [access, canCreate, canCorrect, editDocument, openDocument]);
 
   const sorting = useMemo(
     () => sortingStateFromSortParam(queryState.sort, {}, SORTABLE),
