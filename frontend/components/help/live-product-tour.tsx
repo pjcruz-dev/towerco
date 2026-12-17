@@ -957,7 +957,10 @@ export function LiveProductTour() {
     if (step.query) {
       let needsSync = false;
       for (const [key, value] of Object.entries(step.query)) {
-        if (searchParams.get(key) !== value) {
+        // A missing param is already the empty value. Replacing anyway reloads the
+        // page, snaps scroll to the top, and the highlight never reaches a block below the fold.
+        const current = searchParams.get(key) ?? "";
+        if (current !== value) {
           needsSync = true;
           break;
         }
