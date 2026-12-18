@@ -57,7 +57,7 @@ const GUIDE_TABS: Array<{ id: string; label: string; sections: Array<{ title: st
         body: "Each line is one trip: dates, from and to site, expense type, amount, and VAT treatment. Requested amount is the total of the Amount column.",
         points: [
           "Subsidiary chooses the letterhead. Funds needed by is the date the cash must be released.",
-          "Chain: Department Head → Finance → CFO → Release cash. Release pays the full requested amount.",
+          "ATC chain: Department Head → Validate (either Accounts Payable person) → Accounting Manager → Finance and Accounting → Proof of payment. ADIC uses a different pair. Names in the tour are samples.",
           "A new cash advance is blocked while one is still open. Liquidate or return it first.",
         ],
       },
@@ -73,7 +73,7 @@ const GUIDE_TABS: Array<{ id: string; label: string; sections: Array<{ title: st
         points: [
           "Total expenses is blocked when it exceeds the open balance. Pending liquidations count. Rejected ones do not.",
           "Settlement amount is actual expenses minus cash released. Positive pays the employee. Negative is a surrender.",
-          "Chain: Department Head → Finance → CFO → Finance validation → Settlement.",
+          "ATC chain: Department Head → Confirm settlement (either Accounts Payable person). ADIC uses a different pair.",
         ],
       },
     ],
@@ -87,8 +87,8 @@ const GUIDE_TABS: Array<{ id: string; label: string; sections: Array<{ title: st
         body: "Reimbursement does not link to a cash advance and does not change an open balance. Receipts are required.",
         points: [
           "Lines need OR number, supplier, description, expense type, amount, and VAT treatment.",
-          "Total expenses is what Finance or Treasury pays after approval.",
-          "Chain: Department Head → Finance → CFO → Payment.",
+          "Total expenses is what gets paid after Validate. VAT is already inside the Amount.",
+          "ATC chain: Department Head → Validate (either Accounts Payable person). They confirm the amount to pay. ADIC uses a different pair.",
         ],
       },
     ],

@@ -31,47 +31,56 @@ const HEAD = {
   name: "James Rivera",
   email: "james.rivera@towerco.example",
 };
-const FINANCE = {
-  id: "tour-fin-finance",
+const AP_SUPERVISOR = {
+  id: "tour-fin-ap-supervisor",
   name: "Alya Mendoza",
   email: "alya.mendoza@towerco.example",
 };
-const CFO = {
-  id: "tour-fin-cfo",
+const AP_ANALYST = {
+  id: "tour-fin-ap-analyst",
+  name: "Luis Ortega",
+  email: "luis.ortega@towerco.example",
+};
+const ACCOUNTING_MANAGER = {
+  id: "tour-fin-accounting-manager",
   name: "Carlos Nguyen",
   email: "carlos.nguyen@towerco.example",
 };
-const TREASURY = {
-  id: "tour-fin-treasury",
+const FINANCE_ACCOUNTING = {
+  id: "tour-fin-finance-accounting",
   name: "Priya Santos",
   email: "priya.santos@towerco.example",
 };
 
 type Person = { id: string; name: string; email: string };
 
-type ChainStep = { label: string; person: Person };
+type ChainStep = { label: string; people: Person[] };
 
+/**
+ * ATC path of the published forms. Parallel slots are one step: either person can act.
+ * ADIC uses a different pair and is not on this sample. Names are not live approvers.
+ */
 const CHAINS: Record<EApprovalFinanceTourFamily, ChainStep[]> = {
   cash_advance: [
-    { label: "Department Head", person: HEAD },
-    { label: "Finance", person: FINANCE },
-    { label: "CFO", person: CFO },
-    { label: "Release cash", person: TREASURY },
+    { label: "Department Head", people: [HEAD] },
+    { label: "Validate", people: [AP_SUPERVISOR, AP_ANALYST] },
+    { label: "Accounting Manager", people: [ACCOUNTING_MANAGER] },
+    { label: "Finance and Accounting", people: [FINANCE_ACCOUNTING] },
+    { label: "Proof of payment", people: [AP_SUPERVISOR, AP_ANALYST] },
   ],
   liquidation: [
-    { label: "Department Head", person: HEAD },
-    { label: "Finance", person: FINANCE },
-    { label: "CFO", person: CFO },
-    { label: "Finance validation", person: FINANCE },
-    { label: "Settlement", person: TREASURY },
+    { label: "Department Head", people: [HEAD] },
+    { label: "Confirm settlement", people: [AP_SUPERVISOR, AP_ANALYST] },
   ],
   reimbursement: [
-    { label: "Department Head", person: HEAD },
-    { label: "Finance", person: FINANCE },
-    { label: "CFO", person: CFO },
-    { label: "Payment", person: TREASURY },
+    { label: "Department Head", people: [HEAD] },
+    { label: "Validate", people: [AP_SUPERVISOR, AP_ANALYST] },
   ],
 };
+
+function peopleLabel(step: ChainStep): string {
+  return step.people.map((person) => person.name).join(" or ");
+}
 
 export type FinanceTourMoneyRow = { label: string; value: string };
 
@@ -119,8 +128,8 @@ function workflowSteps(family: EApprovalFinanceTourFamily): NonNullable<EApprova
     label: step.label,
     state: index === 0 ? "current" : "upcoming",
     status_label: index === 0 ? "Pending" : "Upcoming",
-    approver_name: step.person.name,
-    approver_names: [step.person.name],
+    approver_name: peopleLabel(step),
+    approver_names: step.people.map((person) => person.name),
   }));
 }
 
@@ -132,7 +141,7 @@ function approvalsFor(sampleId: string, documentNo: string, family: EApprovalFin
     signature: null,
     acted_at: null,
     step_order: index + 1,
-    approver: step.person,
+    approver: { ...step.people[0], name: peopleLabel(step) },
     submission: {
       id: sampleId,
       document_no: documentNo,
@@ -150,16 +159,17 @@ function workflowPreview(family: EApprovalFinanceTourFamily, sampleId: string): 
     definition_source: "workflow_snapshot",
     resolved_steps: CHAINS[family].map((step, index) => ({
       step_order: index + 1,
-      type: index === 0 ? "manager" : "role",
+      type: index === 0 ? "manager" : "user",
       label: step.label,
-      resolved_user_id: step.person.id,
-      resolved_user_name: step.person.name,
-      resolved_user_email: step.person.email,
+      resolved_user_id: step.people[0].id,
+      resolved_user_name: peopleLabel(step),
+      resolved_user_email: step.people.length === 1 ? step.people[0].email : null,
+      parallel_mode: step.people.length > 1 ? "any" : null,
       path_reason: null,
       warning: null,
       runtime_status: index === 0 ? "pending" : "waiting",
       approval_id: `${sampleId}-appr-${index + 1}`,
-      runtime_approver: step.person,
+      runtime_approver: { ...step.people[0], name: peopleLabel(step) },
     })),
     skipped_steps: [],
   };
@@ -194,7 +204,7 @@ function printPayload(
     ],
     approvals: CHAINS[sample.family].map((step, index) => ({
       step: index + 1,
-      approver: step.person.name,
+      approver: peopleLabel(step),
       status: "pending",
       remarks: null,
       signature: null,
@@ -229,8 +239,8 @@ const CA_COLUMNS = [
 ];
 
 const CA_ROWS = [
-  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Lipa", "Transportation - Land", "4,500.00", "Travel between Batangas and Lipa", "VATable", "540.00", "0.00", "4,500.00"],
-  ["3 Nov 2026 – 5 Nov 2026", "Lipa", "Batangas", "Lodging", "8,000.00", "Overnight near the Lipa sites", "VATable", "960.00", "0.00", "8,000.00"],
+  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Lipa", "Transportation - Land", "4,500.00", "Travel between Batangas and Lipa", "VATable", "482.14", "0.00", "4,017.86"],
+  ["3 Nov 2026 – 5 Nov 2026", "Lipa", "Batangas", "Lodging", "8,000.00", "Overnight near the Lipa sites", "VATable", "857.14", "0.00", "7,142.86"],
   ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Batangas", "Per Diem", "6,000.00", "Meals for the survey days", "Non-VATable", "0.00", "6,000.00", "0.00"],
 ];
 
@@ -252,8 +262,8 @@ const LQ_COLUMNS = [
 ];
 
 const LQ_ROWS = [
-  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Lipa", "OR-8811", "South Luzon Transport", "123-456-789-000", "Land transport for the survey", "Transportation - Land", "4,000.00", "4,500.00", "Travel between Batangas and Lipa", "VATable", "480.00", "Shared vehicle"],
-  ["3 Nov 2026 – 5 Nov 2026", "Lipa", "Batangas", "OR-8820", "Casa Lipa", "987-654-321-000", "Two nights near the sites", "Lodging", "7,200.00", "8,000.00", "Overnight near the Lipa sites", "VATable", "864.00", "Shorter stay"],
+  ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Lipa", "OR-8811", "South Luzon Transport", "123-456-789-000", "Land transport for the survey", "Transportation - Land", "4,000.00", "4,500.00", "Travel between Batangas and Lipa", "VATable", "428.57", "Shared vehicle"],
+  ["3 Nov 2026 – 5 Nov 2026", "Lipa", "Batangas", "OR-8820", "Casa Lipa", "987-654-321-000", "Two nights near the sites", "Lodging", "7,200.00", "8,000.00", "Overnight near the Lipa sites", "VATable", "771.43", "Shorter stay"],
   ["3 Nov 2026 – 5 Nov 2026", "Batangas", "Batangas", "—", "Employee", "—", "Meals for the survey days", "Per Diem", "5,000.00", "6,000.00", "Meals for the survey days", "Non-VATable", "0.00", "One less day"],
 ];
 
@@ -271,8 +281,8 @@ const RE_COLUMNS = [
 ];
 
 const RE_ROWS = [
-  ["12 Oct 2026 – 12 Oct 2026", "Batangas", "Lipa", "OR-10442", "Shell Lipa", "Site run fuel", "Gasoline", "2,400.00", "VATable", "288.00"],
-  ["12 Oct 2026 – 13 Oct 2026", "Lipa", "Lipa", "OR-10488", "Casa Lipa", "Overnight after late access", "Lodging", "2,400.00", "VATable", "288.00"],
+  ["12 Oct 2026 – 12 Oct 2026", "Batangas", "Lipa", "OR-10442", "Shell Lipa", "Site run fuel", "Gasoline", "2,400.00", "VATable", "257.14"],
+  ["12 Oct 2026 – 13 Oct 2026", "Lipa", "Lipa", "OR-10488", "Casa Lipa", "Overnight after late access", "Lodging", "2,400.00", "VATable", "257.14"],
 ];
 
 function buildCashAdvance(): FinanceTourSample {
@@ -286,9 +296,9 @@ function buildCashAdvance(): FinanceTourSample {
     { key: "needed_by", label: "Funds needed by", value: "3 Nov 2026" },
     { key: "purpose", label: "Purpose", value: "Site survey, Batangas cluster" },
     { key: "requested_amount", label: "Requested amount", value: "18,500.00" },
-    { key: "vat_total", label: "VAT", value: "1,500.00" },
+    { key: "vat_total", label: "VAT", value: "1,339.28" },
     { key: "non_vatable_total", label: "Non-VATable", value: "6,000.00" },
-    { key: "vatable_net", label: "VATable, net of VAT", value: "12,500.00" },
+    { key: "vatable_net", label: "VATable, net of VAT", value: "11,160.72" },
     { key: "notes", label: "Notes", value: "Release before 3 Nov so the team can travel on the first day." },
   ];
   const base = {
@@ -306,7 +316,7 @@ function buildCashAdvance(): FinanceTourSample {
     purpose: "Site survey, Batangas cluster",
     subsidiary: "ATC",
     department: "Network Operations",
-    pickerBlurb: "Forecast each trip line, then Department Head, Finance, and the CFO approve. Finance or Treasury releases the full amount.",
+    pickerBlurb: "Forecast each trip line. For ATC the path is Department Head, then either Accounts Payable person, the Accounting Manager, Finance and Accounting, then proof of payment.",
     composeLead: "Each forecast line carries the trip and the expense. Requested amount is the total of the Amount column. Sample only — nothing is saved.",
     chainSummary: chainSummary(family),
     notes: "Release before 3 Nov so the team can travel on the first day.",
@@ -318,9 +328,9 @@ function buildCashAdvance(): FinanceTourSample {
     linesTitle: "Forecast lines",
     totals: [
       { label: "Requested amount", value: "18,500.00" },
-      { label: "VAT", value: "1,500.00" },
+      { label: "VAT", value: "1,339.28" },
       { label: "Non-VATable", value: "6,000.00" },
-      { label: "VATable, net of VAT", value: "12,500.00" },
+      { label: "VATable, net of VAT", value: "11,160.72" },
     ],
     relatedTitle: "Liquidations",
     relatedBody: "No liquidation yet. After release, file a liquidation against this document. A new cash advance stays blocked while this one is still open.",
@@ -399,9 +409,9 @@ function buildLiquidation(): FinanceTourSample {
     linesTitle: "Actual expenses",
     totals: [
       { label: "Total expenses", value: "16,200.00" },
-      { label: "VAT", value: "1,344.00" },
+      { label: "VAT", value: "1,200.00" },
       { label: "Non-VATable", value: "5,000.00" },
-      { label: "VATable, net of VAT", value: "9,856.00" },
+      { label: "VATable, net of VAT", value: "10,000.00" },
     ],
     parent: {
       documentNo: "ATC-CA-F-0990",
@@ -455,9 +465,9 @@ function buildReimbursement(): FinanceTourSample {
     { key: "subsidiary", label: "Subsidiary", value: "ATC" },
     { key: "purpose", label: "Purpose", value: "Out-of-pocket site run, Lipa" },
     { key: "total_reimbursement", label: "Total expenses", value: "4,800.00" },
-    { key: "vat_total", label: "VAT", value: "576.00" },
+    { key: "vat_total", label: "VAT", value: "514.28" },
     { key: "non_vatable_total", label: "Non-VATable", value: "0.00" },
-    { key: "vatable_net", label: "VATable, net of VAT", value: "4,224.00" },
+    { key: "vatable_net", label: "VATable, net of VAT", value: "4,285.72" },
     { key: "notes", label: "Notes", value: "Paid personally. No cash advance was issued for this run." },
   ];
   const base = {
@@ -475,7 +485,7 @@ function buildReimbursement(): FinanceTourSample {
     purpose: "Out-of-pocket site run, Lipa",
     subsidiary: "ATC",
     department: "Network Operations",
-    pickerBlurb: "Reimburse out-of-pocket expenses. No cash advance parent. The same approval chain, then Finance or Treasury pays the total.",
+    pickerBlurb: "Reimburse out-of-pocket expenses. No cash advance parent. For ATC, Department Head then either Accounts Payable person, who confirms the amount to pay.",
     composeLead: "Receipts are required. Total expenses is the sum of the Amount column. Sample only — nothing is saved.",
     chainSummary: chainSummary(family),
     notes: "Paid personally. No cash advance was issued for this run.",
@@ -486,9 +496,9 @@ function buildReimbursement(): FinanceTourSample {
     linesTitle: "Actual expenses",
     totals: [
       { label: "Total expenses", value: "4,800.00" },
-      { label: "VAT", value: "576.00" },
+      { label: "VAT", value: "514.28" },
       { label: "Non-VATable", value: "0.00" },
-      { label: "VATable, net of VAT", value: "4,224.00" },
+      { label: "VATable, net of VAT", value: "4,285.72" },
     ],
     relatedTitle: "Cash advance",
     relatedBody: "Reimbursement stands alone. It does not liquidate a cash advance and does not reduce an open balance.",

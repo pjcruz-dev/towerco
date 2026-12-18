@@ -124,7 +124,7 @@ const HEADER_FIELD_COPY: Record<string, string> = {
   Subsidiary:
     "Choose ATC or ADIC. The printed letterhead uses that subsidiary. On a cash advance this locks once a forecast line exists, so set it before you add lines. Sites on each line are limited to this subsidiary.",
   "Funds needed by":
-    "The day the cash must be released. It has to be at least 3 days from today. Trip dates on the forecast lines cannot start before this date.",
+    "The day the cash must be released. It has to be at least 3 calendar days from today. Saturday and Sunday count. It is not 3 working days. Trip dates on the forecast lines cannot start before this date.",
   Purpose:
     "One sentence on why the money is needed. Approvers read this before the lines. On a liquidation it is copied from the cash advance and you cannot edit it.",
   "Cash advance document no.":
@@ -143,10 +143,11 @@ const LINE_COLUMN_COPY: Record<string, string> = {
   Amount: "What this line costs. On a cash advance it is the forecast. On a liquidation or reimbursement it is what was actually spent. The total is the sum of this column.",
   "Nature of Activity":
     "Why this line exists. Required on a cash advance, and you type it. On a liquidation it is copied from the forecast and locked.",
-  "VAT treatment": "VATable or Non-VATable. This drives the VAT, Non-VATable, and net columns. You do not type those.",
-  VAT: "Calculated from the Amount and the VAT rate in E-Forms settings. Locked.",
-  "Non-VATable": "The part of the line that has no VAT. Locked. A Non-VATable line, including Per Diem, lands here.",
-  "VATable, net of VAT": "The VATable amount after VAT is taken out. Locked.",
+  "VAT treatment":
+    "VATable or Non-VATable. Per Diem is Non-VATable. This drives the locked VAT columns. You do not type those.",
+  VAT: "Taken out of the Amount. The amount already includes VAT. At the 12% rate in E-Forms settings, VAT is Amount × 12 ÷ 112. A Non-VATable line stays 0. Locked.",
+  "Non-VATable": "The whole Amount when the line is Non-VATable, including Per Diem. A VATable line is 0 here. Locked.",
+  "VATable, net of VAT": "Amount minus VAT on a VATable line. A Non-VATable line is 0. Locked.",
   "OR No": "Official receipt number for this line. Required on liquidation and reimbursement. Use a dash only when there is no receipt, such as per diem.",
   "Supplier/Payee": "Who was paid. The hotel, the transport operator, or the employee for per diem.",
   TIN: "Tax identification number of the supplier. Enter it when the receipt shows one.",
@@ -157,7 +158,7 @@ const LINE_COLUMN_COPY: Record<string, string> = {
 
 const TOTAL_COPY: Record<string, string> = {
   "Requested amount":
-    "Sum of the Amount column. This is the cash Finance or Treasury releases. You do not type it.",
+    "Sum of the Amount column. This is the cash released in full at Proof of payment. You do not type it.",
   "Total expenses":
     "Sum of the Amount column. On a liquidation this cannot exceed the cash advance open balance. Pending liquidations count against that balance. Rejected ones do not. On a reimbursement this is what gets paid.",
   VAT: "Sum of the VAT column. Calculated.",
@@ -211,59 +212,43 @@ function chainStepsFor(
     cash_advance: [
       {
         title: "1 · Department Head",
-        body: "Your manager. They check that the trip is real and the forecast is reasonable. They can approve, reject, or send it back for you to fix.",
+        body: "Your manager, from the org chart. They check that the trip is real and the forecast is reasonable. They can approve, reject, or send it back. This sample uses James Rivera. On a live request it is the requestor's own manager.",
       },
       {
-        title: "2 · Finance",
-        body: "Finance reviews the lines and the VAT. On a review step they comment and sign. That acknowledgement is not the release.",
+        title: "2 · Validate",
+        body: "Either the Accounts Payable Supervisor or the Accounts Payable Analyst. One of them is enough, and the approve button reads Validate. This step runs only when Subsidiary is ATC. An ADIC request skips these two and uses the ADIC pair. Sample names: Alya Mendoza or Luis Ortega.",
       },
       {
-        title: "3 · CFO",
-        body: "The CFO approves the amount. They can still reject it or send it back.",
+        title: "3 · Accounting Manager",
+        body: "The Accounting Manager. They can send the request back to an earlier step. If nobody acts, this step approves itself after 1 day. It runs only for ATC. Sample name: Carlos Nguyen.",
       },
       {
-        title: "4 · Release cash",
-        body: "Finance or Treasury releases the full requested amount. This is not a partial release. After this, the advance can be liquidated, and another cash advance stays blocked until it is settled.",
+        title: "4 · Finance and Accounting",
+        body: "The next Finance and Accounting approver. This step runs for ATC and for ADIC. Sample name: Priya Santos.",
+      },
+      {
+        title: "5 · Proof of payment",
+        body: "Either the Accounts Payable Supervisor or the Analyst again. One of them attaches proof that the cash was released. The approve button reads Validate. ATC only. ADIC uses its own pair. After this, the advance can be liquidated. Sample names: Alya Mendoza or Luis Ortega.",
       },
     ],
     liquidation: [
       {
         title: "1 · Department Head",
-        body: "Your manager checks the receipts against the trip they already approved on the cash advance.",
+        body: "Your manager checks the receipts against the trip they already approved on the cash advance. Sample name: James Rivera. On a live request it is the requestor's own manager.",
       },
       {
-        title: "2 · Finance",
-        body: "Finance reviews the official receipts, the TIN, and any variance against the forecast.",
-      },
-      {
-        title: "3 · CFO",
-        body: "The CFO sees the difference: money to pay you, or money you must surrender.",
-      },
-      {
-        title: "4 · Finance validation",
-        body: "Finance confirms the receipts and the settlement figure before money moves.",
-      },
-      {
-        title: "5 · Settlement",
-        body: "Finance or Treasury records the surrender, or pays you the extra. A rejected liquidation does not reduce the open balance.",
+        title: "2 · Confirm settlement",
+        body: "Either the Accounts Payable Supervisor or the Accounts Payable Analyst. One of them confirms the settlement: pay the employee the extra, or record the surrender. This step runs only when Subsidiary is ATC. An ADIC request uses the ADIC pair instead. Sample names: Alya Mendoza or Luis Ortega. A rejected liquidation does not reduce the open balance.",
       },
     ],
     reimbursement: [
       {
         title: "1 · Department Head",
-        body: "Your manager confirms the out-of-pocket expense was for work. There is no cash advance behind this form.",
+        body: "Your manager confirms the out-of-pocket expense was for work. There is no cash advance behind this form. Sample name: James Rivera. On a live request it is the requestor's own manager.",
       },
       {
-        title: "2 · Finance",
-        body: "Finance checks the receipts, the supplier, and the VAT.",
-      },
-      {
-        title: "3 · CFO",
-        body: "The CFO approves the total to be paid.",
-      },
-      {
-        title: "4 · Payment",
-        body: "Finance or Treasury pays the total expenses. Nothing is released in advance, and no open balance changes.",
+        title: "2 · Validate",
+        body: "Either the Accounts Payable Supervisor or the Accounts Payable Analyst. One of them confirms the amount to pay, and the approve button reads Validate. This step runs only when Subsidiary is ATC. An ADIC request uses the ADIC pair. Sample names: Alya Mendoza or Luis Ortega. Nothing is released in advance, and no open balance changes.",
       },
     ],
   };
@@ -325,10 +310,10 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
       title: `${formName} form`,
       body:
         family === "cash_advance"
-          ? "Cash advance forecasts the trip. Department Head, Finance, and the CFO approve, then Finance or Treasury releases the full amount. A new cash advance is blocked while one is still open."
+          ? "Cash advance forecasts the trip. For ATC: Department Head, then either Accounts Payable person (Validate), the Accounting Manager, Finance and Accounting, then Proof of payment. ADIC uses a different pair. A new cash advance is blocked while one is still open."
           : family === "liquidation"
-            ? "Liquidation settles one released cash advance. Actual lines carry the receipt, the forecast amount, and the variance."
-            : "Reimbursement is the out-of-pocket form. Same approval chain as cash advance, then Finance or Treasury pays the total. No parent cash advance.",
+            ? "Liquidation settles one released cash advance. For ATC: Department Head, then either Accounts Payable person confirms the settlement. ADIC uses a different pair."
+            : "Reimbursement is the out-of-pocket form. No parent cash advance. For ATC: Department Head, then either Accounts Payable person confirms the amount to pay. ADIC uses a different pair.",
       missingHint: `No ${formName} form published yet — a sample card is shown for this tour.`,
       audience: "requestor",
     },
@@ -369,10 +354,10 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
       title: `${formName} fields`,
       body:
         family === "cash_advance"
-          ? "Subsidiary, funds needed by, and purpose. The approval chain is Department Head → Finance → CFO → Release cash."
+          ? "Subsidiary, funds needed by, and purpose. For this ATC sample the chain is Department Head → Validate (either of two) → Accounting Manager → Finance and Accounting → Proof of payment."
           : family === "liquidation"
-            ? "Subsidiary and liquidation date. Purpose is copied from the cash advance and stays read-only."
-            : "Subsidiary and purpose. Receipts are required before submit. The chain ends in Payment, not a cash release.",
+            ? "Subsidiary and liquidation date. Purpose is copied from the cash advance and stays read-only. For ATC the chain is Department Head, then either Accounts Payable person confirms the settlement."
+            : "Subsidiary and purpose. Receipts are required before submit. For ATC the chain is Department Head, then either Accounts Payable person confirms the amount to pay.",
       audience: "requestor",
     },
     {
@@ -415,10 +400,10 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
       title: family === "cash_advance" ? "Requested amount" : "Total expenses",
       body:
         family === "cash_advance"
-          ? "Requested amount is the sum of the Amount column, plus VAT, non-VATable, and VATable net. Finance releases this full amount."
+          ? "Requested amount is the sum of the Amount column. VAT is already inside that amount: VAT is Amount × 12 ÷ 112, and the net is what remains. Proof of payment is the last step."
           : family === "liquidation"
             ? "Total expenses is blocked when it exceeds the cash advance open balance. Pending liquidations count against that balance. Rejected ones do not."
-            : "Total expenses is what Finance or Treasury pays after approval. It is the sum of the Amount column.",
+            : "Total expenses is what gets paid after Validate. It is the sum of the Amount column. VAT is already inside that amount.",
       audience: "requestor",
     },
     {
@@ -492,12 +477,12 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
       entryPath: detail,
       target: "ea-detail-summary",
       title: "Summary & Step Show",
-      body: `Requestor, subsidiary, and the chain: ${
+      body: `Requestor, subsidiary, and the chain. ${
         family === "cash_advance"
-          ? "Department Head → Finance → CFO → Release cash."
+          ? "This ATC sample is Department Head → Validate (either of two) → Accounting Manager → Finance and Accounting → Proof of payment. An ADIC request uses a different pair at Validate and at Proof of payment. The names are samples, not the live approvers."
           : family === "liquidation"
-            ? "Department Head → Finance → CFO → Finance validation → Settlement."
-            : "Department Head → Finance → CFO → Payment."
+            ? "This ATC sample is Department Head → Confirm settlement (either of two). An ADIC request uses a different pair. The names are samples, not the live approvers."
+            : "This ATC sample is Department Head → Validate (either of two). They confirm the amount to pay. An ADIC request uses a different pair. The names are samples, not the live approvers."
       }`,
     },
     {
@@ -546,7 +531,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
         entryPath: detail,
         target: "ea-detail-settlement",
         title: "Settlement",
-        body: "16,200.00 spent against 18,500.00 released. Settlement is surrender 2,300.00. The CFO sees the difference; Finance or Treasury records it.",
+        body: "16,200.00 spent against 18,500.00 released. Settlement is surrender 2,300.00. Either Accounts Payable person confirms that figure.",
       },
     );
   }
@@ -560,7 +545,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
     title: family === "cash_advance" ? "Requested amount" : "Total expenses",
     body:
       family === "cash_advance"
-        ? "18,500.00 requested, with VAT split out. Release pays this full amount."
+        ? "18,500.00 requested. VAT of 1,339.28 is already inside that amount. Proof of payment covers the full requested amount."
         : family === "reimbursement"
           ? "4,800.00 to pay the employee after approval."
           : "16,200.00 of actual expenses. That figure is what the open-balance check uses.",
@@ -660,7 +645,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
         query: { tab: "approvals" },
         target: "ea-detail-workflow-path",
         title: "Workflow path",
-        body: "Department Head is current. Finance, the CFO, and Release cash are still ahead. A review step is acknowledge: the person comments on the file and signs. That is not an approval.",
+        body: "Department Head is current. Next is Validate (Alya Mendoza or Luis Ortega), then the Accounting Manager, Finance and Accounting, then Proof of payment. ADIC requests use a different pair. These names are samples.",
       },
       {
         id: id("detail-activity"),
@@ -708,7 +693,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
         "settle",
         sample.settlement.map((row) => row.label),
         TOTAL_COPY,
-        (label) => `ea-compose-settlement-item-${financeTourHelpSlug(label)}`,
+        (label) => `ea-compose-settlement-figures-item-${financeTourHelpSlug(label)}`,
       ),
     );
   }
@@ -888,7 +873,7 @@ const trackSteps: LiveTourStep[] = [
     path: "/e-approval/submissions",
     target: "ea-submissions-step-show",
     title: "Step Show",
-    body: "Which step is current — Department Head, Finance, CFO, then release, settlement, or payment. A finished review step reads Reviewed. Reviewed is not an approval.",
+    body: "Which step is current. A cash advance shows Department Head, Validate, Accounting Manager, Finance and Accounting, then Proof of payment. A liquidation or reimbursement stops after Department Head and the Accounts Payable step. The names on these cards are samples.",
     listViewMode: "gallery",
     missingHint: "Step Show appears on gallery cards and in the table Step column.",
   },
@@ -1225,7 +1210,7 @@ const decideSteps: LiveTourStep[] = [
     query: { tab: "decide", sample: "" },
     target: "ea-decide-approve",
     title: "Approve",
-    body: "Approve moves one step forward. A cash advance goes Department Head → Finance → CFO → Release cash, and release pays the full requested amount. A liquidation goes on to Finance validation, then Settlement: pay the employee if the difference is positive, or record the surrender if it is negative. A reimbursement ends in Payment of the total. Remarks are optional. Your signature is required.",
+    body: "Approve moves one step forward. On a cash advance that is Department Head, then either Accounts Payable person, the Accounting Manager, Finance and Accounting, then Proof of payment of the full requested amount. On a liquidation the second step confirms the settlement: pay the employee or record the surrender. On a reimbursement the second step confirms the amount to pay. Where two people share a step, either one is enough. Remarks are optional. Your signature is required.",
     audience: "approver",
   },
   {
@@ -1272,7 +1257,7 @@ const reviseSteps: LiveTourStep[] = [
     query: { tab: "request", sample: "returned" },
     target: "ea-revise-remarks",
     title: "Read the remarks",
-    body: "Read this before you change anything. The sample says the date is inside the 3-day lead and the lodging line is missing Nature of Activity. Real remarks come from the person who returned it.",
+    body: "Read this before you change anything. The sample says the date is inside the 3 calendar-day lead and the lodging line is missing Nature of Activity. Weekends count in that lead. Real remarks come from the person who returned it.",
     audience: "requestor",
   },
   {
@@ -1316,7 +1301,7 @@ const reviseSteps: LiveTourStep[] = [
     query: { tab: "request", sample: "returned" },
     target: "ea-revise-needed-by",
     title: "Fix Funds needed by",
-    body: "The sample date moves to 6 Nov 2026 so it clears the 3-day lead. Trip dates on the lines still have to start on or after this day.",
+    body: "The sample date moves to 6 Nov 2026 so it clears the 3 calendar-day lead. Weekends count. Trip dates on the lines still have to start on or after this day.",
     audience: "requestor",
   },
   {

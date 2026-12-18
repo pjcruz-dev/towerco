@@ -269,17 +269,22 @@ export function defaultCashAdvanceDocumentDesignCss(options?: CashAdvancePrintPa
   letter-spacing: 0.01em;
 }
 .ea-ca-doc .ea-print-table tbody tr:nth-child(even) { background: #f8fafc; }
-.ea-ca-doc .ea-print-col-date { width: 16%; }
-.ea-ca-doc .ea-print-col-site { width: 12%; }
-.ea-ca-doc .ea-print-col-type { width: 10%; }
+.ea-ca-doc .ea-print-col-date { width: 13%; }
+.ea-ca-doc .ea-print-col-site { width: 9%; }
+.ea-ca-doc .ea-print-col-type { width: 9%; }
 .ea-ca-doc .ea-print-col-money,
 .ea-ca-doc .ea-print-col-vat {
-  width: 10%;
+  width: 8%;
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.ea-ca-doc .ea-print-col-treatment { width: 10%; text-align: center; }
+.ea-ca-doc .ea-print-col-treatment { width: 8%; text-align: center; }
+.ea-ca-doc .ea-print-col-note {
+  width: 14%;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
 
 /* Liquidation and reimbursement list more columns than a cash advance forecast. */
 .ea-lq-doc .ea-print-table,

@@ -230,7 +230,7 @@ function FinanceTourReturnedPanel() {
       <div data-help="ea-revise-banner" className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm dark:border-amber-900 dark:bg-amber-950/40">
         <p className="font-medium text-foreground">Needs revision</p>
         <p data-help="ea-revise-remarks" className="text-foreground">
-          James Rivera, Department Head: “Funds needed by is inside the 3-day lead, and the lodging line has no Nature of Activity. Fix both and send it back.”
+          James Rivera, Department Head: “Funds needed by is inside the 3 calendar-day lead, and the lodging line has no Nature of Activity. Fix both and send it back.”
         </p>
         <p data-help="ea-revise-resume" className="text-xs text-muted-foreground">
           Awaiting resubmit · will restart from Department Head.
@@ -263,7 +263,7 @@ function FinanceTourReturnedPanel() {
         <label data-help="ea-revise-needed-by" className="block space-y-1.5 text-sm">
           <span className="font-medium text-foreground">Funds needed by</span>
           <Input disabled defaultValue="6 Nov 2026" />
-          <span className="text-xs text-muted-foreground">Moved out to clear the 3-day lead. Trip dates must still start on or after this day.</span>
+          <span className="text-xs text-muted-foreground">Moved out to clear the 3 calendar-day lead. Weekends count. Trip dates must still start on or after this day.</span>
         </label>
         <label data-help="ea-revise-nature" className="block space-y-1.5 text-sm">
           <span className="font-medium text-foreground">Nature of Activity · lodging line</span>
