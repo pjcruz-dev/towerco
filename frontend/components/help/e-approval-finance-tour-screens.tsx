@@ -43,6 +43,8 @@ import {
   formatTourSampleTimestamp,
   type EApprovalFinanceTourFamily,
   financeTourHelpSlug,
+  financeTourPathRows,
+  financeTourSkippedNote,
   type FinanceTourMoneyRow,
   type FinanceTourSample,
 } from "@/lib/help/e-approval-finance-tour-sample-data";
@@ -330,19 +332,21 @@ function FinanceTourDetailScreen({ family }: { family: EApprovalFinanceTourFamil
         </div>
       </div>
       <ol className="mt-4 space-y-2">
-        {sample.workflowPreview.resolved_steps.map((step) => (
-          <li key={step.step_order} data-help={`ea-detail-chain-${step.step_order}`} className="text-sm text-foreground">
+        {financeTourPathRows(sample.family).map((row) => (
+          <li key={row.helpIndex} data-help={`ea-detail-chain-${row.helpIndex}`} className="text-sm text-foreground">
             <span className="font-medium">
-              {step.step_order}. {step.label}
+              {row.helpIndex}. {row.label}
             </span>
-            {step.resolved_user_name ? (
-              <span className="text-muted-foreground"> — {step.resolved_user_name}</span>
-            ) : null}
+            <span className="text-muted-foreground"> — {row.names}</span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">{row.when}</span>
           </li>
         ))}
       </ol>
+      {financeTourSkippedNote(sample.family) ? (
+        <p className="mt-3 text-xs text-muted-foreground">{financeTourSkippedNote(sample.family)}</p>
+      ) : null}
       <div className="mt-4">
-        <EApprovalWorkflowPathDiagram preview={sample.workflowPreview} compactDetails />
+        <EApprovalWorkflowPathDiagram preview={sample.workflowPreview} />
       </div>
     </div>
   );

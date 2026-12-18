@@ -51,35 +51,110 @@ const FINANCE_ACCOUNTING = {
   name: "Priya Santos",
   email: "priya.santos@towerco.example",
 };
+const ADIC_AP_SUPERVISOR = {
+  id: "tour-fin-adic-ap-supervisor",
+  name: "Nora Villanueva",
+  email: "nora.villanueva@towerco.example",
+};
+const ADIC_AP_ANALYST = {
+  id: "tour-fin-adic-ap-analyst",
+  name: "Miguel Santos",
+  email: "miguel.santos@towerco.example",
+};
 
-type Person = { id: string; name: string; email: string };
+type Person = { id: string; name: string; email: string; role: string };
 
-type ChainStep = { label: string; people: Person[] };
+type ChainSlot = {
+  /** Live form step order. People who share it act together. */
+  order: number;
+  label: string;
+  people: Person[];
+  /** null runs for every subsidiary. */
+  subsidiary: "ATC" | "ADIC" | null;
+};
+
+const SAMPLE_SUBSIDIARY = "ATC" as const;
+
+const ATC_AP: Person[] = [
+  { ...AP_SUPERVISOR, role: "Accounts Payable Supervisor" },
+  { ...AP_ANALYST, role: "Accounts Payable Analyst" },
+];
+const ADIC_AP: Person[] = [
+  { ...ADIC_AP_SUPERVISOR, role: "Accounts Payable Supervisor" },
+  { ...ADIC_AP_ANALYST, role: "Accounts Payable Analyst" },
+];
 
 /**
- * ATC path of the published forms. Parallel slots are one step: either person can act.
- * ADIC uses a different pair and is not on this sample. Names are not live approvers.
+ * Published form steps. The sample subsidiary is ATC, so ADIC slots are skipped.
+ * Names are not live approvers. Parallel people: either one can act.
  */
-const CHAINS: Record<EApprovalFinanceTourFamily, ChainStep[]> = {
+const SLOTS: Record<EApprovalFinanceTourFamily, ChainSlot[]> = {
   cash_advance: [
-    { label: "Department Head", people: [HEAD] },
-    { label: "Validate", people: [AP_SUPERVISOR, AP_ANALYST] },
-    { label: "Accounting Manager", people: [ACCOUNTING_MANAGER] },
-    { label: "Finance and Accounting", people: [FINANCE_ACCOUNTING] },
-    { label: "Proof of payment", people: [AP_SUPERVISOR, AP_ANALYST] },
+    { order: 1, label: "Department Head", people: [{ ...HEAD, role: "Department Head" }], subsidiary: null },
+    { order: 2, label: "Validate", people: ATC_AP, subsidiary: "ATC" },
+    { order: 3, label: "Validate", people: ADIC_AP, subsidiary: "ADIC" },
+    { order: 4, label: "Accounting Manager", people: [{ ...ACCOUNTING_MANAGER, role: "Accounting Manager" }], subsidiary: "ATC" },
+    { order: 5, label: "Finance and Accounting", people: [{ ...FINANCE_ACCOUNTING, role: "Finance and Accounting" }], subsidiary: null },
+    { order: 6, label: "Cash released", people: ATC_AP, subsidiary: "ATC" },
+    { order: 7, label: "Cash released", people: ADIC_AP, subsidiary: "ADIC" },
   ],
   liquidation: [
-    { label: "Department Head", people: [HEAD] },
-    { label: "Confirm settlement", people: [AP_SUPERVISOR, AP_ANALYST] },
+    { order: 1, label: "Department Head", people: [{ ...HEAD, role: "Department Head" }], subsidiary: null },
+    { order: 2, label: "Confirm settlement", people: ATC_AP, subsidiary: "ATC" },
+    { order: 3, label: "Confirm settlement", people: ADIC_AP, subsidiary: "ADIC" },
   ],
   reimbursement: [
-    { label: "Department Head", people: [HEAD] },
-    { label: "Validate", people: [AP_SUPERVISOR, AP_ANALYST] },
+    { order: 1, label: "Department Head", people: [{ ...HEAD, role: "Department Head" }], subsidiary: null },
+    { order: 2, label: "Validate", people: ATC_AP, subsidiary: "ATC" },
+    { order: 3, label: "Validate", people: ADIC_AP, subsidiary: "ADIC" },
   ],
 };
 
-function peopleLabel(step: ChainStep): string {
-  return step.people.map((person) => person.name).join(" or ");
+function slotRuns(slot: ChainSlot): boolean {
+  return slot.subsidiary === null || slot.subsidiary === SAMPLE_SUBSIDIARY;
+}
+
+function runSlots(family: EApprovalFinanceTourFamily): ChainSlot[] {
+  return SLOTS[family].filter(slotRuns);
+}
+
+function skippedSlots(family: EApprovalFinanceTourFamily): ChainSlot[] {
+  return SLOTS[family].filter((slot) => !slotRuns(slot));
+}
+
+function peopleLabel(people: Person[]): string {
+  return people.map((person) => person.name).join(" or ");
+}
+
+export type FinanceTourPathRow = {
+  helpIndex: number;
+  label: string;
+  names: string;
+  when: string;
+};
+
+export function financeTourPathRows(family: EApprovalFinanceTourFamily): FinanceTourPathRow[] {
+  return runSlots(family).map((slot, index) => ({
+    helpIndex: index + 1,
+    label: slot.label,
+    names: peopleLabel(slot.people),
+    when:
+      slot.subsidiary === null
+        ? "Always"
+        : slot.people.length > 1
+          ? `Subsidiary is ${slot.subsidiary}. Either one can act.`
+          : `Subsidiary is ${slot.subsidiary}.`,
+  }));
+}
+
+export function financeTourSkippedNote(family: EApprovalFinanceTourFamily): string | null {
+  const skipped = skippedSlots(family);
+  if (skipped.length === 0) {
+    return null;
+  }
+  const names = peopleLabel(skipped[0].people);
+  const labels = [...new Set(skipped.map((slot) => slot.label))].join(" and ");
+  return `Skipped for this ATC sample: ${labels} — ${names}. Those steps run when Subsidiary is ADIC.`;
 }
 
 export type FinanceTourMoneyRow = { label: string; value: string };
@@ -123,25 +198,29 @@ export type FinanceTourSample = {
 };
 
 function workflowSteps(family: EApprovalFinanceTourFamily): NonNullable<EApprovalSubmissionListRow["workflow_steps"]> {
-  return CHAINS[family].map((step, index) => ({
+  return runSlots(family).map((slot, index) => ({
     step_order: index + 1,
-    label: step.label,
+    label: slot.label,
     state: index === 0 ? "current" : "upcoming",
     status_label: index === 0 ? "Pending" : "Upcoming",
-    approver_name: peopleLabel(step),
-    approver_names: step.people.map((person) => person.name),
+    approver_name: peopleLabel(slot.people),
+    approver_names: slot.people.map((person) => person.name),
   }));
 }
 
 function approvalsFor(sampleId: string, documentNo: string, family: EApprovalFinanceTourFamily): EApprovalApprovalRow[] {
-  return CHAINS[family].map((step, index) => ({
+  return runSlots(family).map((slot, index) => ({
     id: `${sampleId}-appr-${index + 1}`,
     status: "pending",
     remarks: null,
     signature: null,
     acted_at: null,
     step_order: index + 1,
-    approver: { ...step.people[0], name: peopleLabel(step) },
+    approver: {
+      id: slot.people[0].id,
+      name: peopleLabel(slot.people),
+      email: slot.people[0].email,
+    },
     submission: {
       id: sampleId,
       document_no: documentNo,
@@ -157,26 +236,40 @@ function workflowPreview(family: EApprovalFinanceTourFamily, sampleId: string): 
     matched_rule_id: null,
     matched_rule_label: null,
     definition_source: "workflow_snapshot",
-    resolved_steps: CHAINS[family].map((step, index) => ({
-      step_order: index + 1,
-      type: index === 0 ? "manager" : "user",
-      label: step.label,
-      resolved_user_id: step.people[0].id,
-      resolved_user_name: peopleLabel(step),
-      resolved_user_email: step.people.length === 1 ? step.people[0].email : null,
-      parallel_mode: step.people.length > 1 ? "any" : null,
-      path_reason: null,
-      warning: null,
-      runtime_status: index === 0 ? "pending" : "waiting",
-      approval_id: `${sampleId}-appr-${index + 1}`,
-      runtime_approver: { ...step.people[0], name: peopleLabel(step) },
-    })),
-    skipped_steps: [],
+    resolved_steps: runSlots(family).flatMap((slot, slotIndex) =>
+      slot.people.map((person, personIndex) => ({
+        step_order: slot.order,
+        type: slotIndex === 0 ? "manager" : "user",
+        label: slot.label,
+        resolved_user_id: person.id,
+        resolved_user_name: person.name,
+        resolved_user_email: person.email,
+        role_label: slotIndex === 0 ? null : person.role,
+        parallel_mode: slot.people.length > 1 ? ("any" as const) : null,
+        path_reason:
+          slot.subsidiary === null
+            ? "Always runs."
+            : `Subsidiary equals ${slot.subsidiary}.`,
+        warning: null,
+        runtime_status: slotIndex === 0 ? "pending" : "waiting",
+        approval_id: `${sampleId}-appr-${slot.order}-${personIndex + 1}`,
+        runtime_approver: { id: person.id, name: person.name, email: person.email },
+      })),
+    ),
+    skipped_steps: skippedSlots(family).flatMap((slot) =>
+      slot.people.map((person) => ({
+        step_order: slot.order,
+        type: "user",
+        label: person.name,
+        path_reason: `Skipped — Subsidiary is ${slot.subsidiary}. This sample is ${SAMPLE_SUBSIDIARY}.`,
+      })),
+    ),
   };
 }
 
 function chainSummary(family: EApprovalFinanceTourFamily): string {
-  return CHAINS[family].map((step) => step.label).join(" → ");
+  const running = runSlots(family).map((slot) => slot.label).join(" → ");
+  return `${running}. This sample is ATC, so the ADIC steps are skipped.`;
 }
 
 function printPayload(
@@ -202,9 +295,9 @@ function printPayload(
         rows: sample.rows,
       },
     ],
-    approvals: CHAINS[sample.family].map((step, index) => ({
+    approvals: runSlots(sample.family).map((slot, index) => ({
       step: index + 1,
-      approver: peopleLabel(step),
+      approver: peopleLabel(slot.people),
       status: "pending",
       remarks: null,
       signature: null,
@@ -316,7 +409,7 @@ function buildCashAdvance(): FinanceTourSample {
     purpose: "Site survey, Batangas cluster",
     subsidiary: "ATC",
     department: "Network Operations",
-    pickerBlurb: "Forecast each trip line. For ATC the path is Department Head, then either Accounts Payable person, the Accounting Manager, Finance and Accounting, then proof of payment.",
+    pickerBlurb: "Forecast each trip line. For ATC: Department Head, Validate, Accounting Manager, Finance and Accounting, then Cash released. ADIC uses its own pair and is skipped on an ATC request.",
     composeLead: "Each forecast line carries the trip and the expense. Requested amount is the total of the Amount column. Sample only — nothing is saved.",
     chainSummary: chainSummary(family),
     notes: "Release before 3 Nov so the team can travel on the first day.",
@@ -339,7 +432,7 @@ function buildCashAdvance(): FinanceTourSample {
       document_no: documentNo,
       status: "pending",
       current_step: 1,
-      step_count: CHAINS[family].length,
+      step_count: runSlots(family).length,
       form_id: id,
       form_name: formName,
       form_family: family,
@@ -430,7 +523,7 @@ function buildLiquidation(): FinanceTourSample {
       document_no: documentNo,
       status: "pending",
       current_step: 1,
-      step_count: CHAINS[family].length,
+      step_count: runSlots(family).length,
       form_id: id,
       form_name: formName,
       form_family: family,
@@ -507,7 +600,7 @@ function buildReimbursement(): FinanceTourSample {
       document_no: documentNo,
       status: "pending",
       current_step: 1,
-      step_count: CHAINS[family].length,
+      step_count: runSlots(family).length,
       form_id: id,
       form_name: formName,
       form_family: family,

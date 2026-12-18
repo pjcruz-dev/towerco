@@ -158,7 +158,7 @@ const LINE_COLUMN_COPY: Record<string, string> = {
 
 const TOTAL_COPY: Record<string, string> = {
   "Requested amount":
-    "Sum of the Amount column. This is the cash released in full at Proof of payment. You do not type it.",
+    "Sum of the Amount column. The Cash released step pays this full amount. You do not type it.",
   "Total expenses":
     "Sum of the Amount column. On a liquidation this cannot exceed the cash advance open balance. Pending liquidations count against that balance. Rejected ones do not. On a reimbursement this is what gets paid.",
   VAT: "Sum of the VAT column. Calculated.",
@@ -216,19 +216,19 @@ function chainStepsFor(
       },
       {
         title: "2 · Validate",
-        body: "Either the Accounts Payable Supervisor or the Accounts Payable Analyst. One of them is enough, and the approve button reads Validate. This step runs only when Subsidiary is ATC. An ADIC request skips these two and uses the ADIC pair. Sample names: Alya Mendoza or Luis Ortega.",
+        body: "Either Alya Mendoza or Luis Ortega. One of them is enough, and the approve button reads Validate. This step runs when Subsidiary is ATC. Nora Villanueva or Miguel Santos are the ADIC pair. On this ATC sample they sit under Skipped.",
       },
       {
         title: "3 · Accounting Manager",
-        body: "The Accounting Manager. They can send the request back to an earlier step. If nobody acts, this step approves itself after 1 day. It runs only for ATC. Sample name: Carlos Nguyen.",
+        body: "Carlos Nguyen, Accounting Manager. This step runs when Subsidiary is ATC. There is no ADIC step here. They can send the request back to an earlier step. If nobody acts, it approves itself after 1 day.",
       },
       {
         title: "4 · Finance and Accounting",
-        body: "The next Finance and Accounting approver. This step runs for ATC and for ADIC. Sample name: Priya Santos.",
+        body: "Priya Santos, Finance and Accounting. This step always runs, for ATC and for ADIC.",
       },
       {
-        title: "5 · Proof of payment",
-        body: "Either the Accounts Payable Supervisor or the Analyst again. One of them attaches proof that the cash was released. The approve button reads Validate. ATC only. ADIC uses its own pair. After this, the advance can be liquidated. Sample names: Alya Mendoza or Luis Ortega.",
+        title: "5 · Cash released",
+        body: "Either Alya Mendoza or Luis Ortega releases the full requested amount. One of them is enough. The approve button reads Validate, and approving records that the cash went out. This step runs when Subsidiary is ATC. Nora Villanueva or Miguel Santos are the ADIC pair, shown under Skipped on this ATC sample. After this, the advance can be liquidated.",
       },
     ],
     liquidation: [
@@ -238,7 +238,7 @@ function chainStepsFor(
       },
       {
         title: "2 · Confirm settlement",
-        body: "Either the Accounts Payable Supervisor or the Accounts Payable Analyst. One of them confirms the settlement: pay the employee the extra, or record the surrender. This step runs only when Subsidiary is ATC. An ADIC request uses the ADIC pair instead. Sample names: Alya Mendoza or Luis Ortega. A rejected liquidation does not reduce the open balance.",
+        body: "Either Alya Mendoza or Luis Ortega confirms the settlement: pay the employee the extra, or record the surrender. One is enough. This step runs when Subsidiary is ATC. Nora Villanueva or Miguel Santos are the ADIC pair, shown under Skipped on this sample. A rejected liquidation does not reduce the open balance.",
       },
     ],
     reimbursement: [
@@ -248,7 +248,7 @@ function chainStepsFor(
       },
       {
         title: "2 · Validate",
-        body: "Either the Accounts Payable Supervisor or the Accounts Payable Analyst. One of them confirms the amount to pay, and the approve button reads Validate. This step runs only when Subsidiary is ATC. An ADIC request uses the ADIC pair. Sample names: Alya Mendoza or Luis Ortega. Nothing is released in advance, and no open balance changes.",
+        body: "Either Alya Mendoza or Luis Ortega confirms the amount to pay. One is enough, and the approve button reads Validate. This step runs when Subsidiary is ATC. Nora Villanueva or Miguel Santos are the ADIC pair, shown under Skipped on this sample. Nothing is released in advance, and no open balance changes.",
       },
     ],
   };
@@ -310,7 +310,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
       title: `${formName} form`,
       body:
         family === "cash_advance"
-          ? "Cash advance forecasts the trip. For ATC: Department Head, then either Accounts Payable person (Validate), the Accounting Manager, Finance and Accounting, then Proof of payment. ADIC uses a different pair. A new cash advance is blocked while one is still open."
+          ? "Cash advance forecasts the trip. For ATC: Department Head, then either Accounts Payable person (Validate), the Accounting Manager, Finance and Accounting, then Cash released. ADIC uses a different pair. A new cash advance is blocked while one is still open."
           : family === "liquidation"
             ? "Liquidation settles one released cash advance. For ATC: Department Head, then either Accounts Payable person confirms the settlement. ADIC uses a different pair."
             : "Reimbursement is the out-of-pocket form. No parent cash advance. For ATC: Department Head, then either Accounts Payable person confirms the amount to pay. ADIC uses a different pair.",
@@ -354,7 +354,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
       title: `${formName} fields`,
       body:
         family === "cash_advance"
-          ? "Subsidiary, funds needed by, and purpose. For this ATC sample the chain is Department Head → Validate (either of two) → Accounting Manager → Finance and Accounting → Proof of payment."
+          ? "Subsidiary, funds needed by, and purpose. For this ATC sample the chain is Department Head → Validate (either of two) → Accounting Manager → Finance and Accounting → Cash released."
           : family === "liquidation"
             ? "Subsidiary and liquidation date. Purpose is copied from the cash advance and stays read-only. For ATC the chain is Department Head, then either Accounts Payable person confirms the settlement."
             : "Subsidiary and purpose. Receipts are required before submit. For ATC the chain is Department Head, then either Accounts Payable person confirms the amount to pay.",
@@ -400,7 +400,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
       title: family === "cash_advance" ? "Requested amount" : "Total expenses",
       body:
         family === "cash_advance"
-          ? "Requested amount is the sum of the Amount column. VAT is already inside that amount: VAT is Amount × 12 ÷ 112, and the net is what remains. Proof of payment is the last step."
+          ? "Requested amount is the sum of the Amount column. VAT is already inside that amount: VAT is Amount × 12 ÷ 112, and the net is what remains. Cash released is the last step."
           : family === "liquidation"
             ? "Total expenses is blocked when it exceeds the cash advance open balance. Pending liquidations count against that balance. Rejected ones do not."
             : "Total expenses is what gets paid after Validate. It is the sum of the Amount column. VAT is already inside that amount.",
@@ -479,7 +479,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
       title: "Summary & Step Show",
       body: `Requestor, subsidiary, and the chain. ${
         family === "cash_advance"
-          ? "This ATC sample is Department Head → Validate (either of two) → Accounting Manager → Finance and Accounting → Proof of payment. An ADIC request uses a different pair at Validate and at Proof of payment. The names are samples, not the live approvers."
+          ? "This ATC sample is Department Head → Validate (either of two) → Accounting Manager → Finance and Accounting → Cash released. An ADIC request uses a different pair at Validate and at Cash released. The names are samples, not the live approvers."
           : family === "liquidation"
             ? "This ATC sample is Department Head → Confirm settlement (either of two). An ADIC request uses a different pair. The names are samples, not the live approvers."
             : "This ATC sample is Department Head → Validate (either of two). They confirm the amount to pay. An ADIC request uses a different pair. The names are samples, not the live approvers."
@@ -545,7 +545,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
     title: family === "cash_advance" ? "Requested amount" : "Total expenses",
     body:
       family === "cash_advance"
-        ? "18,500.00 requested. VAT of 1,339.28 is already inside that amount. Proof of payment covers the full requested amount."
+        ? "18,500.00 requested. VAT of 1,339.28 is already inside that amount. Cash released covers the full requested amount."
         : family === "reimbursement"
           ? "4,800.00 to pay the employee after approval."
           : "16,200.00 of actual expenses. That figure is what the open-balance check uses.",
@@ -645,7 +645,7 @@ function formSteps(family: EApprovalFinanceTourFamily): LiveTourStep[] {
         query: { tab: "approvals" },
         target: "ea-detail-workflow-path",
         title: "Workflow path",
-        body: "Department Head is current. Next is Validate (Alya Mendoza or Luis Ortega), then the Accounting Manager, Finance and Accounting, then Proof of payment. ADIC requests use a different pair. These names are samples.",
+        body: "Department Head is current. Next is Validate (Alya Mendoza or Luis Ortega, side by side — either one), then the Accounting Manager, Finance and Accounting, then Cash released. This sample is ATC, so the ADIC pair is under Skipped. These names are samples.",
       },
       {
         id: id("detail-activity"),
@@ -873,7 +873,7 @@ const trackSteps: LiveTourStep[] = [
     path: "/e-approval/submissions",
     target: "ea-submissions-step-show",
     title: "Step Show",
-    body: "Which step is current. A cash advance shows Department Head, Validate, Accounting Manager, Finance and Accounting, then Proof of payment. A liquidation or reimbursement stops after Department Head and the Accounts Payable step. The names on these cards are samples.",
+    body: "Which step is current. A cash advance shows Department Head, Validate, Accounting Manager, Finance and Accounting, then Cash released. A liquidation or reimbursement stops after Department Head and the Accounts Payable step. The names on these cards are samples.",
     listViewMode: "gallery",
     missingHint: "Step Show appears on gallery cards and in the table Step column.",
   },
@@ -1210,7 +1210,7 @@ const decideSteps: LiveTourStep[] = [
     query: { tab: "decide", sample: "" },
     target: "ea-decide-approve",
     title: "Approve",
-    body: "Approve moves one step forward. On a cash advance that is Department Head, then either Accounts Payable person, the Accounting Manager, Finance and Accounting, then Proof of payment of the full requested amount. On a liquidation the second step confirms the settlement: pay the employee or record the surrender. On a reimbursement the second step confirms the amount to pay. Where two people share a step, either one is enough. Remarks are optional. Your signature is required.",
+    body: "Approve moves one step forward. On a cash advance that is Department Head, then either Accounts Payable person, the Accounting Manager, Finance and Accounting, then Cash released, which pays the full requested amount. On a liquidation the second step confirms the settlement: pay the employee or record the surrender. On a reimbursement the second step confirms the amount to pay. Where two people share a step, either one is enough. An ADIC request uses the other pair. Remarks are optional. Your signature is required.",
     audience: "approver",
   },
   {

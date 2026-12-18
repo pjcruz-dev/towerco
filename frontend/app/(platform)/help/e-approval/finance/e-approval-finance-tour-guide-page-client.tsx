@@ -57,7 +57,7 @@ const GUIDE_TABS: Array<{ id: string; label: string; sections: Array<{ title: st
         body: "Each line is one trip: dates, from and to site, expense type, amount, and VAT treatment. Requested amount is the total of the Amount column.",
         points: [
           "Subsidiary chooses the letterhead. Funds needed by is the date the cash must be released.",
-          "ATC chain: Department Head → Validate (either Accounts Payable person) → Accounting Manager → Finance and Accounting → Proof of payment. ADIC uses a different pair. Names in the tour are samples.",
+          "ATC chain: Department Head → Validate (either Accounts Payable person) → Accounting Manager → Finance and Accounting → Cash released. ADIC uses a different pair, shown as skipped on an ATC request. Names in the tour are samples.",
           "A new cash advance is blocked while one is still open. Liquidate or return it first.",
         ],
       },
