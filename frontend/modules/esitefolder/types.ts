@@ -214,6 +214,57 @@ export type ESiteFolderRegisterItem = {
   scope: "batch" | "site" | "event";
 };
 
+export type ESiteFolderReportDay = {
+  key: string;
+  label: string;
+  date: string;
+  uploads: number;
+  sites: number;
+  people: number;
+  value: number;
+};
+
+export type ESiteFolderReportSlice = {
+  key: string;
+  label: string;
+  value: number;
+};
+
+export type ESiteFolderReportRecent = {
+  id: string;
+  uploaded_at: string;
+  site_id: string | null;
+  site: string;
+  region: string | null;
+  code: string;
+  document: string;
+  version: number;
+  file_name: string;
+  uploaded_by: string;
+};
+
+export type ESiteFolderReport = {
+  timezone: string;
+  from: string;
+  to: string;
+  facets: {
+    regions: string[];
+    codes: Array<{ code: string; name: string }>;
+  };
+  counts: {
+    today: number;
+    days_7: number;
+    days_30: number;
+    period: number;
+    sites: number;
+    people: number;
+  };
+  days: ESiteFolderReportDay[];
+  by_region: ESiteFolderReportSlice[];
+  by_document: ESiteFolderReportSlice[];
+  recent: ESiteFolderReportRecent[];
+};
+
 export type ESiteFolderVerificationRow = {
   requirement_id: string;
   site_id: string;

@@ -12,6 +12,7 @@ export const ESITEFOLDER_NAV_TARGETS = [
   { href: "/esitefolder", label: "Overview" },
   { href: "/esitefolder/sites", label: "Sites" },
   { href: "/esitefolder/register", label: "Documents" },
+  { href: "/esitefolder/reports", label: "Reports" },
 ] as const;
 
 export const ESITEFOLDER_LIST_FIELDS = [
@@ -119,6 +120,12 @@ const NAV_RULES: NavRule[] = [
   {
     match: (path) => path === "/esitefolder/register" || path.startsWith("/esitefolder/register/"),
     permissions: ["esitefolder:sites:manage"],
+    mode: "all",
+    action: "view",
+  },
+  {
+    match: (path) => path === "/esitefolder/reports" || path.startsWith("/esitefolder/reports/"),
+    permissions: ["esitefolder:sites:view"],
     mode: "all",
     action: "view",
   },

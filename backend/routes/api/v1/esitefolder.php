@@ -15,6 +15,8 @@ use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRegisterIndexControll
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRegisterShowController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRegisterStoreController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRegisterUpdateController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderReportController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderReportExportController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRequirementFileDestroyController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRequirementNotApplicableController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRequirementPreviewController;
@@ -39,6 +41,10 @@ use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderVerificationQueueCont
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('tenant.module:esitefolder')->group(function (): void {
+    Route::get('esitefolder/reports/export', ESiteFolderReportExportController::class)
+        ->name('api.tenant.v1.esitefolder.reports.export');
+    Route::get('esitefolder/reports', ESiteFolderReportController::class)
+        ->name('api.tenant.v1.esitefolder.reports');
     Route::get('esitefolder/foundation', ESiteFolderFoundationShowController::class)
         ->name('api.tenant.v1.esitefolder.foundation');
     Route::get('esitefolder/register', ESiteFolderRegisterIndexController::class)

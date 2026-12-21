@@ -9,6 +9,7 @@ import type {
   ESiteFolderGap,
   ESiteFolderRecurringProposal,
   ESiteFolderRegisterItem,
+  ESiteFolderReport,
   ESiteFolderRemark,
   ESiteFolderSite,
   ESiteFolderSiteDetail,
@@ -399,6 +400,27 @@ export async function rejectESiteFolderRequirement(
     { reason },
   );
   return response.data.data;
+}
+
+export type ESiteFolderReportParams = {
+  period?: number;
+  region?: string;
+  code?: string;
+  uploaded_from?: string;
+  uploaded_to?: string;
+};
+
+export async function fetchESiteFolderReport(params: ESiteFolderReportParams): Promise<ESiteFolderReport> {
+  const response = await apiClient.get<{ data: ESiteFolderReport }>("/esitefolder/reports", { params });
+  return response.data.data;
+}
+
+export async function downloadESiteFolderReport(params: ESiteFolderReportParams): Promise<Blob> {
+  const response = await apiClient.get<Blob>("/esitefolder/reports/export", {
+    params,
+    responseType: "blob",
+  });
+  return response.data;
 }
 
 export async function fetchESiteFolderVerification(input: {

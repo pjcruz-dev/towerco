@@ -75,13 +75,16 @@ describe("esitefolder role access", () => {
     expect(esitefolderPreviewAllowsPath(viewer, undefined, "/esitefolder")).toBe(true);
     expect(esitefolderPreviewAllowsPath(viewer, undefined, "/esitefolder/sites")).toBe(true);
     expect(esitefolderPreviewAllowsPath(viewer, undefined, "/esitefolder/register")).toBe(false);
+    expect(esitefolderPreviewAllowsPath(viewer, undefined, "/esitefolder/reports")).toBe(true);
     expect(esitefolderPreviewAllowsPath(manager, undefined, "/esitefolder/register")).toBe(true);
+    expect(esitefolderNavTargetForPath("/esitefolder/reports")?.label).toBe("Reports");
     expect(esitefolderNavTargetForPath("/esitefolder/register")?.label).toBe("Documents");
     expect(esitefolderPreviewAllowsPath(["dashboard:view"], undefined, "/esitefolder")).toBe(false);
   });
 
   it("refuses Sites when the role cannot view sites", () => {
     expect(esitefolderPreviewAllowsPath(["esitefolder:register:view"], undefined, "/esitefolder/sites")).toBe(false);
+    expect(esitefolderPreviewAllowsPath(["esitefolder:register:view"], undefined, "/esitefolder/reports")).toBe(false);
     expect(esitefolderPreviewAllowsPath(["esitefolder:register:view"], undefined, "/esitefolder")).toBe(true);
   });
 });

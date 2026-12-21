@@ -1,26 +1,59 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 
+import { ESiteFolderReportFilterBar } from "@/components/esitefolder/esitefolder-report-filter-bar";
 import { ESiteFolderHelpEntryActions } from "@/components/help/esitefolder-help-entry-actions";
 import { LiveProductTourHost } from "@/components/help/live-product-tour-host";
 import { PermissionGate } from "@/components/layout/permission-gate";
 import { Button } from "@/components/ui/button";
 import { PageLoadingShell } from "@/components/ui/page-skeletons";
 import { getErrorMessage } from "@/lib/api/error";
-import { fetchESiteFolderFoundation } from "@/lib/api/modules/esitefolder-api";
+import { fetchESiteFolderFoundation, fetchESiteFolderReport } from "@/lib/api/modules/esitefolder-api";
+import {
+  ESITEFOLDER_OVERVIEW_PATH,
+  esitefolderReportHref,
+  readESiteFolderReportQuery,
+} from "@/modules/esitefolder/esitefolder-reports-query";
+import { usePermission } from "@/hooks/use-permission";
 import { permissions } from "@/lib/rbac/permissions";
 import type { ESiteFolderOverviewMilestone, ESiteFolderOverviewSite } from "@/modules/esitefolder/types";
 
 export function ESiteFolderFoundationPageClient() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const queryState = readESiteFolderReportQuery(searchParams);
+  const canViewSites = usePermission([permissions.esitefolderSitesView]);
+  const customRange = Boolean(queryState.uploadedFrom || queryState.uploadedTo);
+
   const query = useQuery({
     queryKey: ["esitefolder", "foundation"],
     queryFn: fetchESiteFolderFoundation,
   });
 
+  const reportQuery = useQuery({
+    queryKey: ["esitefolder", "reports", "overview", queryState],
+    queryFn: () =>
+      fetchESiteFolderReport({
+        period: customRange ? undefined : queryState.period,
+        region: queryState.region || undefined,
+        code: queryState.code || undefined,
+        uploaded_from: queryState.uploadedFrom || undefined,
+        uploaded_to: queryState.uploadedTo || undefined,
+      }),
+    enabled: canViewSites,
+    placeholderData: keepPreviousData,
+  });
+
   const foundation = query.data;
   const overview = foundation?.overview;
+  const report = reportQuery.data;
+
+  function replaceFilters(patch: Record<string, string | null>) {
+    router.replace(esitefolderReportHref(searchParams, patch, ESITEFOLDER_OVERVIEW_PATH), { scroll: false });
+  }
 
   return (
     <PermissionGate requiredPermissions={[permissions.esitefolderRegisterView]}>
@@ -40,6 +73,25 @@ export function ESiteFolderFoundationPageClient() {
             </Button>
           </div>
         </header>
+
+        {canViewSites ? (
+          <ESiteFolderReportFilterBar
+            idPrefix="esf-overview"
+            queryState={queryState}
+            regions={report?.facets.regions ?? []}
+            codes={report?.facets.codes ?? []}
+            onReplace={replaceFilters}
+          />
+        ) : null}
+
+        {canViewSites && reportQuery.isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3" role="alert">
+            <p className="text-sm text-foreground">{getErrorMessage(reportQuery.error)}</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void reportQuery.refetch()}>
+              Retry
+            </Button>
+          </div>
+        ) : null}
 
         {query.isPending ? <PageLoadingShell label="Loading overview" /> : null}
 
@@ -66,10 +118,17 @@ export function ESiteFolderFoundationPageClient() {
 
         {overview && foundation && foundation.register_count > 0 ? (
           <>
-            <section className="grid gap-3 sm:grid-cols-3">
+            <section className={canViewSites ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-4" : "grid gap-3 sm:grid-cols-3"}>
               <Metric label="Sites" value={String(overview.site_count)} hint="In this workspace" />
               <Metric label="Documents filed" value={String(overview.filed)} hint="Uploaded across the stages" />
               <Metric label="Waiting for a file" value={String(overview.waiting)} hint="Still pending upload" />
+              {canViewSites ? (
+                <Metric
+                  label="Uploads"
+                  value={report ? String(report.counts.period) : "—"}
+                  hint={report ? `${report.from} to ${report.to}` : "In the selected period"}
+                />
+              ) : null}
             </section>
 
             {overview.unplaced_sites.length > 0 ? (

@@ -348,7 +348,9 @@ export function AppSidebar() {
                             ? { dataHelp: "esf-nav-sites", tourNav: "/esitefolder/sites" }
                             : pathOnly === "/esitefolder/register"
                               ? { dataHelp: "esf-nav-documents", tourNav: "/esitefolder/register" }
-                              : null;
+                              : pathOnly === "/esitefolder/reports"
+                                ? { dataHelp: "esf-nav-reports", tourNav: "/esitefolder/reports" }
+                                : null;
                       const edcsNav =
                         pathOnly === "/documents/controlled"
                           ? { dataHelp: "edcs-nav-overview", tourNav: "/documents/controlled" }
