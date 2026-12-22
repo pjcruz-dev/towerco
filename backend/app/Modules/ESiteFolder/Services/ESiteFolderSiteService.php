@@ -10,6 +10,7 @@ use App\Modules\ESiteFolder\Models\ESiteFolderFile;
 use App\Modules\ESiteFolder\Models\ESiteFolderRegisterItem;
 use App\Modules\ESiteFolder\Models\ESiteFolderSite;
 use App\Modules\ESiteFolder\Models\ESiteFolderSiteRequirement;
+use App\Modules\ESiteFolder\Support\ESiteFolderLatestFile;
 use App\Modules\ESiteFolder\Support\ESiteFolderSiteRules;
 use App\Modules\Workspace\Services\TenantActivityLogger;
 use App\Modules\Workspace\Support\WorkspaceAuditTaxonomy;
@@ -412,8 +413,8 @@ final class ESiteFolderSiteService extends AbstractDomainService
     }
 
     /**
-     * Sites grid plus one row per stored PDF. A document cell links the latest file.
-     * Older versions and other sub-codes are on the file sheet, each with its own link.
+     * Sites grid plus one row per current PDF. A newer version replaces the older one
+     * for the same site, document, and sub-code. The count uses those current files.
      *
      * @param  array<string, mixed>  $filters
      * @return array{sites: list<list<mixed>>, files: list<list<mixed>>}
@@ -451,11 +452,11 @@ final class ESiteFolderSiteService extends AbstractDomainService
             foreach ($requirements as $requirement) {
                 $statusBySite[(string) $requirement->esf_site_id][(string) $requirement->register_code] = (string) $requirement->status;
             }
-            $files = ESiteFolderFile::query()
-                ->whereIn('esf_site_id', $sites->modelKeys())
-                ->orderByDesc('version')
-                ->orderByDesc('id')
-                ->get(['id', 'esf_site_id', 'register_code', 'sub_code', 'version', 'display_name', 'disk']);
+            $files = ESiteFolderLatestFile::current(
+                ESiteFolderFile::query()
+                    ->whereIn('esf_site_id', $sites->modelKeys())
+                    ->get(['id', 'esf_site_id', 'esf_batch_id', 'register_code', 'sub_code', 'version', 'display_name', 'disk', 'created_at']),
+            );
             foreach ($files as $file) {
                 $key = (string) $file->esf_site_id.'|'.(string) $file->register_code;
                 $filesBySite[$key][] = [
@@ -509,10 +510,16 @@ final class ESiteFolderSiteService extends AbstractDomainService
                 $number = (int) $item->milestone;
                 $heading = self::EXPORT_MILESTONE_HEADINGS[$number]
                     ?? str_pad((string) $number, 2, '0', STR_PAD_LEFT).' '.(string) $item->milestone_label;
-                foreach ($stored as $index => $file) {
-                    if ($index === 0) {
-                        $latestLink = $this->exportFileUrl($origin, $file['id'], $file['disk']);
+                $newest = null;
+                foreach ($stored as $file) {
+                    if ($newest === null
+                        || $file['version'] > $newest['version']
+                        || ($file['version'] === $newest['version'] && strcmp($file['id'], $newest['id']) > 0)) {
+                        $newest = $file;
                     }
+                }
+                if ($newest !== null) {
+                    $latestLink = $this->exportFileUrl($origin, $newest['id'], $newest['disk']);
                 }
                 foreach ($listed as $file) {
                     $label = $this->exportAttachmentLabel(
@@ -559,7 +566,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
                     $cell['wrap'] = count($stored) > 1 || str_contains($text, "\n");
                     $cell['tip'] = count($stored) === 1
                         ? 'Open the PDF'
-                        : 'Open the latest file. Each line names the sub-code. Every file is on the File links sheet.';
+                        : 'Open the latest file. Each line is the newest version of that sub-code.';
                 }
                 if ($stored !== []) {
                     $uploadedFiles[$itemIndex] = ($uploadedFiles[$itemIndex] ?? 0) + count($stored);

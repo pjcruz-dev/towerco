@@ -670,6 +670,18 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
             'size_bytes' => 12,
             'scan_state' => 'not_configured',
         ]);
+        ESiteFolderFile::query()->create([
+            'esf_site_id' => $site->id,
+            'register_code' => 'D26',
+            'sub_code' => 'TIT',
+            'version' => 2,
+            'display_name' => 'SUB-1_D26_TIT_20261217_v02.pdf',
+            'disk' => $restricted,
+            'object_key' => 'sites/'.$site->id.'/D26/tit-v2.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 12,
+            'scan_state' => 'not_configured',
+        ]);
         tenancy()->end();
 
         $csv = $this->actingAsTenantAdmin()
@@ -677,7 +689,8 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
             ->get('/api/v1/esitefolder/sites/export?format=csv&ids[]='.$site->id);
         $csv->assertOk();
         $body = $csv->streamedContent();
-        $this->assertStringContainsString('Sub-code TIT · v01 · SUB-1_D26_TIT_20261215_v01.pdf', $body);
+        $this->assertStringContainsString('Sub-code TIT · v02 · SUB-1_D26_TIT_20261217_v02.pdf', $body);
+        $this->assertStringNotContainsString('SUB-1_D26_TIT_20261215_v01.pdf', $body);
         $this->assertStringContainsString('Count', $body);
         $this->assertStringNotContainsString(' uploaded', $body);
         $this->assertStringContainsString('Sub-code LIS · v01 · SUB-1_D26_LIS_20261215_v01.pdf', $body);

@@ -115,13 +115,13 @@ final class ESiteFolderReportTest extends TestCase
             ->assertJsonPath('data.from', '2026-11-22')
             ->assertJsonPath('data.to', '2026-12-21')
             ->assertJsonPath('data.counts.today', 1)
-            ->assertJsonPath('data.counts.days_7', 2)
-            ->assertJsonPath('data.counts.days_30', 3)
-            ->assertJsonPath('data.counts.period', 3)
+            ->assertJsonPath('data.counts.days_7', 1)
+            ->assertJsonPath('data.counts.days_30', 1)
+            ->assertJsonPath('data.counts.period', 1)
             ->assertJsonPath('data.days.0.date', '2026-12-21')
             ->assertJsonPath('data.days.0.uploads', 1)
             ->assertJsonPath('data.days.1.date', '2026-12-20')
-            ->assertJsonPath('data.days.1.uploads', 1)
+            ->assertJsonPath('data.days.1.uploads', 0)
             ->assertJsonPath('data.recent.0.site_id', $siteId)
             ->assertJsonPath('data.recent.0.file_name', 'today.pdf')
             ->assertJsonPath('data.recent.0.uploaded_at', '2026-12-21T00:30:00+08:00');
@@ -141,7 +141,7 @@ final class ESiteFolderReportTest extends TestCase
             ->getJson('/api/v1/esitefolder/reports?period=7');
 
         $week->assertOk()
-            ->assertJsonPath('data.counts.period', 2)
+            ->assertJsonPath('data.counts.period', 1)
             ->assertJsonPath('data.from', '2026-12-15');
         $this->assertCount(7, $week->json('data.days'));
 
@@ -247,23 +247,23 @@ final class ESiteFolderReportTest extends TestCase
             'status' => 'WIP',
         ]);
 
-        $this->file($site->id, 'today.pdf', 'D08', '2026-12-21 00:30:00', false);
-        $this->file($site->id, 'secret.pdf', 'D09', '2026-12-21 09:00:00', true);
-        $this->file($site->id, 'yesterday.pdf', 'D08', '2026-12-20 23:30:00', false);
-        $this->file($site->id, 'week.pdf', 'D08', '2026-12-14 12:00:00', false);
-        $this->file($site->id, 'older.pdf', 'D08', '2026-11-01 12:00:00', false);
+        $this->file($site->id, 'older.pdf', 'D08', '2026-11-01 12:00:00', false, 1);
+        $this->file($site->id, 'week.pdf', 'D08', '2026-12-14 12:00:00', false, 2);
+        $this->file($site->id, 'yesterday.pdf', 'D08', '2026-12-20 23:30:00', false, 3);
+        $this->file($site->id, 'today.pdf', 'D08', '2026-12-21 00:30:00', false, 4);
+        $this->file($site->id, 'secret.pdf', 'D09', '2026-12-21 09:00:00', true, 1);
 
         tenancy()->end();
 
         return (string) $site->id;
     }
 
-    private function file(string $siteId, string $name, string $code, string $manilaTime, bool $restricted): void
+    private function file(string $siteId, string $name, string $code, string $manilaTime, bool $restricted, int $version = 1): void
     {
         $file = ESiteFolderFile::query()->create([
             'esf_site_id' => $siteId,
             'register_code' => $code,
-            'version' => 1,
+            'version' => $version,
             'display_name' => $name,
             'disk' => $restricted
                 ? (string) config('toweros.esitefolder.restricted_disk')

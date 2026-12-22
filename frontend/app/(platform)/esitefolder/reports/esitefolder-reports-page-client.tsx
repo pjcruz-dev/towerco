@@ -126,9 +126,9 @@ export function ESiteFolderReportsPageClient() {
         />
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-          <Metric label="Today" value={data?.counts.today} detail="Uploads since midnight" />
-          <Metric label="Last 7 days" value={data?.counts.days_7} detail="Including today" />
-          <Metric label="Last 30 days" value={data?.counts.days_30} detail="Including today" />
+          <Metric label="Today" value={data?.counts.today} detail="Newest version since midnight" />
+          <Metric label="Last 7 days" value={data?.counts.days_7} detail="Newest version, including today" />
+          <Metric label="Last 30 days" value={data?.counts.days_30} detail="Newest version, including today" />
           <Metric
             label="In this period"
             value={data?.counts.period}
@@ -140,7 +140,7 @@ export function ESiteFolderReportsPageClient() {
 
         <DashboardLineChart
           title="Uploads per day"
-          description="One point per day in the selected period, including days with no uploads. The table below lists the same days."
+          description="One point per day in the selected period. A replaced version is left out, and the newest file counts on the day it was uploaded."
           headline="total"
           height={220}
           data={chartDays}
@@ -151,7 +151,7 @@ export function ESiteFolderReportsPageClient() {
           <div className="xl:col-span-3">
             <DashboardBarChart
               title="By region"
-              description="Uploads in this period."
+              description="Newest version of each sub-code in this period."
               data={data?.by_region ?? []}
               layout="horizontal"
               categoryWidth={120}
@@ -175,7 +175,7 @@ export function ESiteFolderReportsPageClient() {
           <div className="border-b border-border px-4 py-2.5">
             <h2 className="text-sm font-medium text-foreground">By day</h2>
             <p className="text-xs text-muted-foreground">
-              Newest day first. A quiet day stays on the list with zero uploads.
+              Newest day first. A quiet day stays on the list with zero. Only the newest version of each sub-code counts.
             </p>
           </div>
           {reportQuery.isLoading && !data ? (
@@ -211,7 +211,7 @@ export function ESiteFolderReportsPageClient() {
         <section className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
           <div className="border-b border-border px-4 py-2.5">
             <h2 className="text-sm font-medium text-foreground">Recent uploads</h2>
-            <p className="text-xs text-muted-foreground">The latest 25 files in this period.</p>
+            <p className="text-xs text-muted-foreground">The latest 25 current files in this period. An older version is left out.</p>
           </div>
           {(data?.recent.length ?? 0) === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">

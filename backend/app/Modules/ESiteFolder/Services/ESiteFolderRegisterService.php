@@ -187,6 +187,7 @@ final class ESiteFolderRegisterService extends AbstractDomainService
         foreach ($requirements as $requirement) {
             $statusBySite[(string) $requirement->esf_site_id][(string) $requirement->register_code] = (string) $requirement->status;
         }
+        $filledSlots = $this->filledSlots();
 
         [$placed, $unplaced] = $this->placeSites($sites, $items, $statusBySite);
 
@@ -220,6 +221,13 @@ final class ESiteFolderRegisterService extends AbstractDomainService
                     }
                     if ($status === ESiteFolderSiteRequirement::STATUS_PENDING_VERIFICATION) {
                         $status = ESiteFolderSiteRequirement::STATUS_UPLOADED;
+                    }
+                    if ($item->scope === 'site' && $siteId !== null) {
+                        [$slotFiled, $slotWaiting] = $this->siteSlotCounts($item, $siteId, $status, $filledSlots);
+                        $filed += $slotFiled;
+                        $waiting += $slotWaiting;
+
+                        continue;
                     }
                     if ($status === null) {
                         if ($item->scope === 'batch' || $item->applies_to === 'All') {
@@ -277,6 +285,96 @@ final class ESiteFolderRegisterService extends AbstractDomainService
             'unplaced_sites' => $unplaced,
             'milestones' => $milestones,
         ];
+    }
+
+    /**
+     * Current files, one slot per site, document, and sub-code. Older versions stay out.
+     *
+     * @return array<string, array<string, array<string, true>>>
+     */
+    private function filledSlots(): array
+    {
+        $slots = [];
+        $files = ESiteFolderFile::query()
+            ->whereNotNull('esf_site_id')
+            ->get(['esf_site_id', 'register_code', 'sub_code']);
+
+        foreach ($files as $file) {
+            $subCode = strtoupper(trim((string) ($file->sub_code ?? '')));
+            $slots[(string) $file->esf_site_id][(string) $file->register_code][$subCode] = true;
+        }
+
+        return $slots;
+    }
+
+    /**
+     * A site document is counted once per sub-code. A file fills its sub-code.
+     * A required sub-code with no file stays waiting, even when a sibling has a file.
+     * Batch documents keep one count for the whole document.
+     *
+     * @param  array<string, array<string, array<string, true>>>  $filledSlots
+     * @return array{0: int, 1: int}
+     */
+    private function siteSlotCounts(
+        ESiteFolderRegisterItem $item,
+        string $siteId,
+        ?string $status,
+        array $filledSlots,
+    ): array {
+        $open = $status === null
+            ? $item->applies_to === 'All'
+            : in_array($status, [
+                ESiteFolderSiteRequirement::STATUS_PENDING_UPLOAD,
+                ESiteFolderSiteRequirement::STATUS_REJECTED,
+                ESiteFolderSiteRequirement::STATUS_UPLOADED,
+                ESiteFolderSiteRequirement::STATUS_VERIFIED,
+            ], true);
+        if (! $open) {
+            return [0, 0];
+        }
+
+        $required = $this->requiredSubCodes($item);
+        $filled = array_keys($filledSlots[$siteId][(string) $item->code] ?? []);
+        $filledSet = array_fill_keys($filled, true);
+
+        if ($required === []) {
+            $count = count($filledSet);
+
+            return $count > 0 ? [$count, 0] : [0, 1];
+        }
+
+        $filed = 0;
+        $waiting = 0;
+        foreach ($required as $tag) {
+            if (isset($filledSet[$tag])) {
+                $filed++;
+            } else {
+                $waiting++;
+            }
+        }
+        foreach ($filled as $tag) {
+            if (! in_array($tag, $required, true)) {
+                $filed++;
+            }
+        }
+
+        return [$filed, $waiting];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function requiredSubCodes(ESiteFolderRegisterItem $item): array
+    {
+        $required = [];
+        foreach (ESiteFolderFileRules::subCodeList($item->sub_codes) as $row) {
+            if ($row['proposed']) {
+                continue;
+            }
+            $required[] = strtoupper($row['tag']);
+        }
+
+        return array_values(array_unique($required));
     }
 
     /**

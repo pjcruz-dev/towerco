@@ -9,6 +9,7 @@ use App\Modules\ESiteFolder\Models\ESiteFolderBatch;
 use App\Modules\ESiteFolder\Models\ESiteFolderFile;
 use App\Modules\ESiteFolder\Models\ESiteFolderRegisterItem;
 use App\Modules\ESiteFolder\Models\ESiteFolderSite;
+use App\Modules\ESiteFolder\Support\ESiteFolderLatestFile;
 use App\Modules\Identity\Models\TenantUser;
 use Carbon\Carbon;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -29,21 +30,8 @@ final class ESiteFolderReportService extends AbstractDomainService
     {
         [$from, $to] = $this->window($filters);
         $visible = $this->visibleFiles($actor);
-        $filtered = $this->applyFilters(clone $visible, $filters, $from, $to);
-
-        $files = (clone $filtered)
-            ->orderByDesc('created_at')
-            ->get([
-                'id',
-                'esf_site_id',
-                'esf_batch_id',
-                'register_code',
-                'version',
-                'display_name',
-                'disk',
-                'uploaded_by',
-                'created_at',
-            ]);
+        $current = $this->currentFiles($visible, $filters);
+        $files = $this->inWindow($current, $from, $to);
 
         $sites = $this->sitesFor($files);
         $batches = $this->batchesFor($files);
@@ -56,9 +44,9 @@ final class ESiteFolderReportService extends AbstractDomainService
             'to' => $to->toDateString(),
             'facets' => $this->facets($visible),
             'counts' => [
-                'today' => $this->countSince($visible, $filters, $this->today()->startOfDay()),
-                'days_7' => $this->countSince($visible, $filters, $this->today()->subDays(6)->startOfDay()),
-                'days_30' => $this->countSince($visible, $filters, $this->today()->subDays(29)->startOfDay()),
+                'today' => $this->inWindow($current, $this->today()->startOfDay(), $this->today())->count(),
+                'days_7' => $this->inWindow($current, $this->today()->subDays(6)->startOfDay(), $this->today())->count(),
+                'days_30' => $this->inWindow($current, $this->today()->subDays(29)->startOfDay(), $this->today())->count(),
                 'period' => $files->count(),
                 'sites' => $files->pluck('esf_site_id')->filter()->unique()->count(),
                 'people' => $files->pluck('uploaded_by')->filter()->unique()->count(),
@@ -150,17 +138,16 @@ final class ESiteFolderReportService extends AbstractDomainService
     }
 
     /**
-     * @param  Builder<ESiteFolderFile>  $query
+     * Current files only. An older version is dropped before the date window,
+     * so a replaced file does not add a second count.
+     *
+     * @param  Builder<ESiteFolderFile>  $visible
      * @param  array<string, mixed>  $filters
-     * @return Builder<ESiteFolderFile>
+     * @return Collection<int, ESiteFolderFile>
      */
-    private function applyFilters(Builder $query, array $filters, Carbon $from, Carbon $to): Builder
+    private function currentFiles(Builder $visible, array $filters): Collection
     {
-        $start = $from->copy()->timezone(self::TIMEZONE)->startOfDay()->utc();
-        $end = $to->copy()->timezone(self::TIMEZONE)->startOfDay()->addDay()->utc();
-        $query->where('created_at', '>=', $start)
-            ->where('created_at', '<', $end);
-
+        $query = clone $visible;
         $code = trim((string) ($filters['code'] ?? ''));
         if ($code !== '') {
             $query->where('register_code', $code);
@@ -171,18 +158,38 @@ final class ESiteFolderReportService extends AbstractDomainService
             $query->whereIn('esf_site_id', ESiteFolderSite::query()->where('region', $region)->select('id'));
         }
 
-        return $query;
+        $files = collect(ESiteFolderLatestFile::current($query->get([
+            'id',
+            'esf_site_id',
+            'esf_batch_id',
+            'register_code',
+            'sub_code',
+            'version',
+            'display_name',
+            'disk',
+            'uploaded_by',
+            'created_at',
+        ])));
+
+        return $files->sortByDesc(fn (ESiteFolderFile $file): string => $this->uploadedAt($file)->format('Y-m-d H:i:s'))->values();
     }
 
     /**
-     * @param  Builder<ESiteFolderFile>  $visible
-     * @param  array<string, mixed>  $filters
+     * @param  Collection<int, ESiteFolderFile>  $files
+     * @return Collection<int, ESiteFolderFile>
      */
-    private function countSince(Builder $visible, array $filters, Carbon $from): int
+    private function inWindow(Collection $files, Carbon $from, Carbon $to): Collection
     {
-        $query = $this->applyFilters(clone $visible, $filters, $from, $this->today());
+        $start = $from->copy()->timezone(self::TIMEZONE)->startOfDay()->utc();
+        $end = $to->copy()->timezone(self::TIMEZONE)->startOfDay()->addDay()->utc();
 
-        return $query->count();
+        return $files
+            ->filter(function (ESiteFolderFile $file) use ($start, $end): bool {
+                $at = $this->uploadedAt($file);
+
+                return $at->greaterThanOrEqualTo($start) && $at->lessThan($end);
+            })
+            ->values();
     }
 
     /**

@@ -120,13 +120,13 @@ export function ESiteFolderFoundationPageClient() {
           <>
             <section className={canViewSites ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-4" : "grid gap-3 sm:grid-cols-3"}>
               <Metric label="Sites" value={String(overview.site_count)} hint="In this workspace" />
-              <Metric label="Documents filed" value={String(overview.filed)} hint="Uploaded across the stages" />
-              <Metric label="Waiting for a file" value={String(overview.waiting)} hint="Still pending upload" />
+              <Metric label="Documents filed" value={String(overview.filed)} hint="Each sub-code with a file counts" />
+              <Metric label="Waiting for a file" value={String(overview.waiting)} hint="Each missing sub-code counts" />
               {canViewSites ? (
                 <Metric
                   label="Uploads"
                   value={report ? String(report.counts.period) : "—"}
-                  hint={report ? `${report.from} to ${report.to}` : "In the selected period"}
+                  hint={report ? `${report.from} to ${report.to}. Newest version counts.` : "Newest version in the selected period"}
                 />
               ) : null}
             </section>

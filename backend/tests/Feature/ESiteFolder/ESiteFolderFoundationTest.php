@@ -8,6 +8,7 @@ use App\Core\Http\Middleware\EnsureActiveSession;
 use App\Core\Http\Middleware\EnsureMfaVerified;
 use App\Models\Tenant;
 use App\Modules\AdminOne\Models\TenantRole;
+use App\Modules\ESiteFolder\Models\ESiteFolderFile;
 use App\Modules\ESiteFolder\Models\ESiteFolderRegisterItem;
 use App\Modules\ESiteFolder\Models\ESiteFolderSiteRequirement;
 use App\Modules\Identity\Models\TenantUser;
@@ -319,5 +320,64 @@ final class ESiteFolderFoundationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.overview.milestones.0.document_count', 8)
             ->assertJsonPath('data.overview.milestones.4.document_count', 18);
+    }
+
+    public function test_overview_counts_each_sub_code_that_has_a_file(): void
+    {
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/esitefolder/foundation')
+            ->assertOk();
+
+        $created = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites', [
+                'anchor_site_id' => 'FILL-1',
+                'region' => 'NCR',
+                'mno' => 'GLOBE',
+            ]);
+        $created->assertCreated();
+        $siteId = (string) $created->json('data.id');
+
+        $before = $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/esitefolder/foundation')
+            ->assertOk();
+        $batchWaiting = (int) $before->json('data.overview.milestones.0.waiting');
+        $waitingBefore = (int) $before->json('data.overview.waiting');
+
+        tenancy()->initialize($this->testTenant);
+        $item = ESiteFolderRegisterItem::query()->where('scope', 'site')->where('applies_to', 'All')->orderBy('sort_order')->firstOrFail();
+        $item->sub_codes = 'PLAN, DOH';
+        $item->save();
+        ESiteFolderSiteRequirement::query()
+            ->where('esf_site_id', $siteId)
+            ->where('register_code', $item->code)
+            ->update(['status' => ESiteFolderSiteRequirement::STATUS_UPLOADED]);
+
+        foreach ([['PLAN', 1], ['PLAN', 2]] as [$subCode, $version]) {
+            ESiteFolderFile::query()->create([
+                'esf_site_id' => $siteId,
+                'register_code' => $item->code,
+                'sub_code' => $subCode,
+                'version' => $version,
+                'display_name' => 'FILL-1_'.$item->code.'_'.$subCode.'_v0'.$version.'.pdf',
+                'disk' => (string) config('toweros.esitefolder.general_disk'),
+                'object_key' => 'filled/'.$subCode.'-'.$version,
+                'mime' => 'application/pdf',
+                'size_bytes' => 12,
+                'scan_state' => ESiteFolderFile::SCAN_NOT_CONFIGURED,
+                'uploaded_by' => $this->testTenantAdmin->id,
+            ]);
+        }
+        tenancy()->end();
+
+        $this->actingAsTenantAdmin()
+            ->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/esitefolder/foundation')
+            ->assertOk()
+            ->assertJsonPath('data.overview.filed', 1)
+            ->assertJsonPath('data.overview.waiting', $waitingBefore)
+            ->assertJsonPath('data.overview.milestones.0.waiting', $batchWaiting);
     }
 }
