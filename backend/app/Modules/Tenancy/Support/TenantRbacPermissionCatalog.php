@@ -100,6 +100,7 @@ final class TenantRbacPermissionCatalog
             'esitefolder:sites:manage',
             'esitefolder:documents:verify',
             'esitefolder:libraries:restricted',
+            'esitefolder:restricted:approve',
         ],
         'dynamic_entities' => [
             'dynamic_entities:view',

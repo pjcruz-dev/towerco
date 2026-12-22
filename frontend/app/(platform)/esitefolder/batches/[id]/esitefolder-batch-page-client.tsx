@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { PageLoadingShell } from "@/components/ui/page-skeletons";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { getErrorMessage } from "@/lib/api/error";
-import { attachESiteFolderBatchSites, completeESiteFolderUpload, createESiteFolderUpload, downloadESiteFolderFile, fetchESiteFolderBatch, fetchESiteFolderSites, storeESiteFolderUpload } from "@/lib/api/modules/esitefolder-api";
+import { attachESiteFolderBatchSites, completeESiteFolderUpload, createESiteFolderUpload, downloadESiteFolderFile, fetchESiteFolderBatch, fetchESiteFolderSites, requestESiteFolderBatchRestrictedAccess, storeESiteFolderUpload } from "@/lib/api/modules/esitefolder-api";
 import { hasPermission, permissions } from "@/lib/rbac/permissions";
 import { useAuthStore } from "@/stores/auth-store";
 
@@ -88,6 +88,30 @@ export function ESiteFolderBatchPageClient() {
               </p>
             </header>
 
+            {batch.restricted_access && !batch.restricted_access.can_open ? (
+              <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
+                <h2 className="text-base font-medium text-foreground">Restricted files</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {batch.restricted_access.status === "pending"
+                    ? "A Restricted Approver has your request. View and download stay closed until it is approved."
+                    : "Restricted files on this batch need approval before view or download. One approval lasts 3 days."}
+                </p>
+                {batch.restricted_access.status !== "pending" ? (
+                  <Button
+                    type="button"
+                    className="mt-3"
+                    onClick={() => {
+                      void requestESiteFolderBatchRestrictedAccess(id)
+                        .then(() => queryClient.invalidateQueries({ queryKey: ["esitefolder", "batch", id] }))
+                        .catch((error: unknown) => setMessage(fieldMessage(error)));
+                    }}
+                  >
+                    Request Restricted access
+                  </Button>
+                ) : null}
+              </section>
+            ) : null}
+
             <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
               <h2 className="text-base font-medium text-foreground">Shared documents</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -118,7 +142,14 @@ export function ESiteFolderBatchPageClient() {
                             <button
                               type="button"
                               className="mt-1 block font-mono text-xs text-foreground underline-offset-4 hover:underline"
-                              onClick={() => void downloadESiteFolderFile(document.latest_file?.id ?? "", document.latest_file?.display_name ?? "file.pdf")}
+                              onClick={() => {
+                                if (document.library !== "general" && batch.restricted_access && !batch.restricted_access.can_open) {
+                                  setMessage("Request Restricted access before opening this file.");
+                                  return;
+                                }
+                                void downloadESiteFolderFile(document.latest_file?.id ?? "", document.latest_file?.display_name ?? "file.pdf")
+                                  .catch((error: unknown) => setMessage(fieldMessage(error)));
+                              }}
                             >
                               {document.latest_file.display_name}
                             </button>

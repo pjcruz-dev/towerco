@@ -18,6 +18,7 @@ const ROLE_DISPLAY_LABELS: Record<string, string> = {
   esitefolder_viewer: "eSiteFolder viewer",
   esitefolder_contributor: "eSiteFolder contributor",
   esitefolder_manager: "eSiteFolder manager",
+  esitefolder_restricted_approver: "eSiteFolder Restricted Approver",
 };
 
 export function roleDisplayLabel(name: string): string {

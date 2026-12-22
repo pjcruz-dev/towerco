@@ -285,6 +285,12 @@ final class TenantRbacModuleRoleTemplates
                 'esitefolder:sites:manage',
                 'esitefolder:documents:verify',
             ],
+            'esitefolder_restricted_approver' => [
+                'dashboard:view',
+                'esitefolder:register:view',
+                'esitefolder:sites:view',
+                'esitefolder:restricted:approve',
+            ],
         ];
     }
 

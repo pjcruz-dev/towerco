@@ -24,6 +24,7 @@ final class ESiteFolderBatchService extends AbstractDomainService
     public function __construct(
         Dispatcher $events,
         private readonly TenantActivityLogger $audit,
+        private readonly ESiteFolderRestrictedAccessService $access,
     ) {
         parent::__construct($events);
     }
@@ -84,12 +85,15 @@ final class ESiteFolderBatchService extends AbstractDomainService
     /**
      * @return array<string, mixed>
      */
-    public function show(string $id): array
+    public function show(string $id, ?Authenticatable $actor = null): array
     {
         $batch = ESiteFolderBatch::query()->with(['links.site'])->find($id);
         abort_if($batch === null, 404);
 
-        return $this->present($batch, true);
+        return [
+            ...$this->present($batch, true),
+            'restricted_access' => $this->access->stateForBatch($batch, $actor),
+        ];
     }
 
     /**

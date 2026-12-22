@@ -148,10 +148,36 @@ export type ESiteFolderWorkspaceMilestone = {
   documents: ESiteFolderWorkspaceDocument[];
 };
 
+export type ESiteFolderRestrictedAccess = {
+  can_open: boolean;
+  status: "approver" | "granted" | "pending" | "denied" | "none" | "open";
+  expires_at: string | null;
+  request_id: string | null;
+};
+
+export type ESiteFolderFileAccess = ESiteFolderRestrictedAccess & {
+  restricted: boolean;
+  site_id: string | null;
+  batch_id: string | null;
+};
+
+export type ESiteFolderRestrictedAccessRow = {
+  id: string;
+  site_id: string | null;
+  batch_id: string | null;
+  anchor_site_id: string | null;
+  batch_label: string | null;
+  requester_name: string;
+  requester_email: string;
+  reason: string | null;
+  created_at: string | null;
+};
+
 export type ESiteFolderWorkspace = {
   site: ESiteFolderSiteDetail;
   completion: ESiteFolderCompletion;
   batches: ESiteFolderWorkspaceBatch[];
+  restricted_access: ESiteFolderRestrictedAccess;
   milestones: ESiteFolderWorkspaceMilestone[];
 };
 
@@ -176,6 +202,7 @@ export type ESiteFolderBatchDocument = {
 export type ESiteFolderBatchDetail = ESiteFolderBatch & {
   sites: { id: string; anchor_site_id: string; region: string }[];
   documents: ESiteFolderBatchDocument[];
+  restricted_access: ESiteFolderRestrictedAccess;
 };
 
 export type ESiteFolderGap = {

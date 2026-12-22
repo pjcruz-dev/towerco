@@ -10,6 +10,7 @@ use App\Modules\ESiteFolder\Models\ESiteFolderFile;
 use App\Modules\ESiteFolder\Models\ESiteFolderRegisterItem;
 use App\Modules\ESiteFolder\Models\ESiteFolderSite;
 use App\Modules\ESiteFolder\Models\ESiteFolderSiteRequirement;
+use App\Modules\ESiteFolder\Support\ESiteFolderFileRules;
 use App\Modules\ESiteFolder\Support\ESiteFolderLatestFile;
 use App\Modules\ESiteFolder\Support\ESiteFolderSiteRules;
 use App\Modules\Workspace\Services\TenantActivityLogger;
@@ -413,8 +414,8 @@ final class ESiteFolderSiteService extends AbstractDomainService
     }
 
     /**
-     * Sites grid plus one row per current PDF. A newer version replaces the older one
-     * for the same site, document, and sub-code. The count uses those current files.
+     * Sites grid plus one row per current PDF. A document with sub-codes uses one
+     * column per sub-code, so each cell opens that sub-code's newest file.
      *
      * @param  array<string, mixed>  $filters
      * @return array{sites: list<list<mixed>>, files: list<list<mixed>>}
@@ -422,26 +423,6 @@ final class ESiteFolderSiteService extends AbstractDomainService
     public function exportWorkbook(array $filters, int $limit): array
     {
         $items = ESiteFolderRegisterItem::query()->orderBy('sort_order')->get();
-        $milestones = [''];
-        $documents = [[
-            'text' => 'Site ID',
-            'fill' => 'FFF3F4F6',
-            'size' => 9,
-            'wrap' => true,
-        ]];
-        foreach ($items as $item) {
-            $number = (int) $item->milestone;
-            $heading = self::EXPORT_MILESTONE_HEADINGS[$number]
-                ?? str_pad((string) $number, 2, '0', STR_PAD_LEFT).' '.(string) $item->milestone_label;
-            $milestones[] = $this->exportBandCell($heading, $number, 'header');
-            $documentName = (string) $item->name;
-            $subCodes = $this->optionalLabel($item->sub_codes);
-            if ($subCodes !== null) {
-                $documentName .= "\nSub-codes: ".$subCodes;
-            }
-            $documents[] = $this->exportBandCell($documentName, $number, 'name');
-        }
-
         $sites = $this->filtered($filters)->limit($limit)->get();
         $statusBySite = [];
         $filesBySite = [];
@@ -469,6 +450,27 @@ final class ESiteFolderSiteService extends AbstractDomainService
             }
         }
 
+        $columns = $this->exportColumns($items, $filesBySite);
+        $milestones = [''];
+        $documents = [[
+            'text' => 'Site ID',
+            'fill' => 'FFF3F4F6',
+            'size' => 9,
+            'wrap' => true,
+        ]];
+        foreach ($columns as $column) {
+            $item = $column['item'];
+            $number = (int) $item->milestone;
+            $heading = self::EXPORT_MILESTONE_HEADINGS[$number]
+                ?? str_pad((string) $number, 2, '0', STR_PAD_LEFT).' '.(string) $item->milestone_label;
+            $milestones[] = $this->exportBandCell($heading, $number, 'header');
+            $documentName = (string) $item->name;
+            if ($column['sub_code'] !== null) {
+                $documentName .= "\nSub-code ".$column['label'];
+            }
+            $documents[] = $this->exportBandCell($documentName, $number, 'name');
+        }
+
         $origin = rtrim((string) ($filters['app_origin'] ?? config('toweros.tenant_app_url')), '/');
         $rows = [$milestones, $documents];
         $uploadedFiles = [];
@@ -482,6 +484,7 @@ final class ESiteFolderSiteService extends AbstractDomainService
             ['text' => 'File', 'fill' => 'FFF3F4F6', 'size' => 9, 'wrap' => true],
             ['text' => 'Open', 'fill' => 'FFF3F4F6', 'size' => 9, 'wrap' => true],
         ]];
+        $listedFiles = [];
         foreach ($sites as $site) {
             $siteUrl = $origin.'/esitefolder/sites/'.$site->id;
             $line = [[
@@ -490,87 +493,81 @@ final class ESiteFolderSiteService extends AbstractDomainService
                 'tip' => 'Open the site',
                 'underline' => true,
             ]];
-            foreach ($items as $itemIndex => $item) {
+            foreach ($columns as $columnIndex => $column) {
+                $item = $column['item'];
                 $status = $statusBySite[(string) $site->id][(string) $item->code] ?? null;
                 $stored = $filesBySite[(string) $site->id.'|'.(string) $item->code] ?? [];
-                $labels = [];
-                $latestLink = null;
-                $listed = $stored;
-                usort($listed, static function (array $left, array $right): int {
-                    $sub = strcmp((string) ($left['sub_code'] ?? ''), (string) ($right['sub_code'] ?? ''));
-                    if ($sub !== 0) {
-                        return $sub;
-                    }
-                    if ($left['version'] !== $right['version']) {
-                        return $right['version'] <=> $left['version'];
-                    }
-
-                    return strcmp($right['id'], $left['id']);
-                });
+                $file = $this->exportColumnFile($stored, $column['sub_code']);
                 $number = (int) $item->milestone;
                 $heading = self::EXPORT_MILESTONE_HEADINGS[$number]
                     ?? str_pad((string) $number, 2, '0', STR_PAD_LEFT).' '.(string) $item->milestone_label;
-                $newest = null;
-                foreach ($stored as $file) {
-                    if ($newest === null
-                        || $file['version'] > $newest['version']
-                        || ($file['version'] === $newest['version'] && strcmp($file['id'], $newest['id']) > 0)) {
-                        $newest = $file;
+                $fileKey = (string) $site->id.'|'.(string) $item->code;
+                if ($file !== null && ! isset($listedFiles[$fileKey])) {
+                    $listedFiles[$fileKey] = true;
+                    $listed = $stored;
+                    usort($listed, static function (array $left, array $right): int {
+                        $sub = strcmp((string) ($left['sub_code'] ?? ''), (string) ($right['sub_code'] ?? ''));
+                        if ($sub !== 0) {
+                            return $sub;
+                        }
+
+                        return strcmp($right['id'], $left['id']);
+                    });
+                    foreach ($listed as $listedFile) {
+                        $label = $this->exportAttachmentLabel(
+                            (string) $site->anchor_site_id,
+                            (string) $item->code,
+                            $listedFile['sub_code'],
+                            $listedFile['version'],
+                            (string) $item->name,
+                            $listedFile['display_name'],
+                            count($stored) > 1,
+                        );
+                        $fileRows[] = [
+                            [
+                                'text' => (string) $site->anchor_site_id,
+                                'link' => $siteUrl,
+                                'tip' => 'Open the site',
+                                'underline' => true,
+                            ],
+                            $heading,
+                            (string) $item->code,
+                            (string) $item->name,
+                            (string) ($listedFile['sub_code'] ?? ''),
+                            'v'.str_pad((string) max(1, $listedFile['version']), 2, '0', STR_PAD_LEFT),
+                            $listedFile['display_name'] !== '' ? $listedFile['display_name'] : $label,
+                            [
+                                'text' => 'Open',
+                                'link' => $this->exportFileUrl($origin, $listedFile['id'], $listedFile['disk']),
+                                'tip' => $listedFile['sub_code'] !== null && $listedFile['sub_code'] !== ''
+                                    ? 'Open the PDF for sub-code '.$listedFile['sub_code']
+                                    : 'Open the PDF',
+                                'underline' => true,
+                            ],
+                        ];
                     }
                 }
-                if ($newest !== null) {
-                    $latestLink = $this->exportFileUrl($origin, $newest['id'], $newest['disk']);
+                if ($file === null) {
+                    $line[] = $this->exportBandCell($this->exportStatus($item, $status), $number, 'cell');
+
+                    continue;
                 }
-                foreach ($listed as $file) {
-                    $label = $this->exportAttachmentLabel(
-                        (string) $site->anchor_site_id,
-                        (string) $item->code,
-                        $file['sub_code'],
-                        $file['version'],
-                        (string) $item->name,
-                        $file['display_name'],
-                        count($stored) > 1,
-                    );
-                    $labels[] = $label;
-                    $url = $this->exportFileUrl($origin, $file['id'], $file['disk']);
-                    $fileRows[] = [
-                        [
-                            'text' => (string) $site->anchor_site_id,
-                            'link' => $siteUrl,
-                            'tip' => 'Open the site',
-                            'underline' => true,
-                        ],
-                        $heading,
-                        (string) $item->code,
-                        (string) $item->name,
-                        (string) ($file['sub_code'] ?? ''),
-                        'v'.str_pad((string) max(1, $file['version']), 2, '0', STR_PAD_LEFT),
-                        $file['display_name'] !== '' ? $file['display_name'] : $label,
-                        [
-                            'text' => 'Open',
-                            'link' => $url,
-                            'tip' => $file['sub_code'] !== null && $file['sub_code'] !== ''
-                                ? 'Open the PDF for sub-code '.$file['sub_code']
-                                : 'Open the PDF',
-                            'underline' => true,
-                        ],
-                    ];
-                }
-                $text = $labels === []
-                    ? $this->exportStatus($item, $status)
-                    : implode("\n", $labels);
-                $cell = $this->exportBandCell($text, (int) $item->milestone, 'cell');
-                if ($latestLink !== null) {
-                    $cell['link'] = $latestLink;
-                    $cell['underline'] = true;
-                    $cell['wrap'] = count($stored) > 1 || str_contains($text, "\n");
-                    $cell['tip'] = count($stored) === 1
-                        ? 'Open the PDF'
-                        : 'Open the latest file. Each line is the newest version of that sub-code.';
-                }
-                if ($stored !== []) {
-                    $uploadedFiles[$itemIndex] = ($uploadedFiles[$itemIndex] ?? 0) + count($stored);
-                }
+                $label = $this->exportAttachmentLabel(
+                    (string) $site->anchor_site_id,
+                    (string) $item->code,
+                    $file['sub_code'],
+                    $file['version'],
+                    (string) $item->name,
+                    $file['display_name'],
+                    false,
+                );
+                $cell = $this->exportBandCell($label, $number, 'cell');
+                $cell['link'] = $this->exportFileUrl($origin, $file['id'], $file['disk']);
+                $cell['underline'] = true;
+                $cell['tip'] = $file['sub_code'] !== null && $file['sub_code'] !== ''
+                    ? 'Open the PDF for sub-code '.$file['sub_code']
+                    : 'Open the PDF';
+                $uploadedFiles[$columnIndex] = ($uploadedFiles[$columnIndex] ?? 0) + 1;
                 $line[] = $cell;
             }
             $rows[] = $line;
@@ -583,18 +580,18 @@ final class ESiteFolderSiteService extends AbstractDomainService
             'size' => 9,
             'wrap' => true,
         ]];
-        foreach ($items as $itemIndex => $item) {
-            $number = (int) $item->milestone;
-            $count = (int) ($uploadedFiles[$itemIndex] ?? 0);
+        foreach ($columns as $columnIndex => $column) {
+            $number = (int) $column['item']->milestone;
+            $count = (int) ($uploadedFiles[$columnIndex] ?? 0);
             $milestoneTotals[$number] = ($milestoneTotals[$number] ?? 0) + $count;
             $counts[] = $this->exportBandCell($count.' uploaded', $number, 'name');
         }
-        foreach ($items as $itemIndex => $item) {
-            $number = (int) $item->milestone;
+        foreach ($columns as $columnIndex => $column) {
+            $number = (int) $column['item']->milestone;
             $heading = self::EXPORT_MILESTONE_HEADINGS[$number]
-                ?? str_pad((string) $number, 2, '0', STR_PAD_LEFT).' '.(string) $item->milestone_label;
+                ?? str_pad((string) $number, 2, '0', STR_PAD_LEFT).' '.(string) $column['item']->milestone_label;
             $total = (int) ($milestoneTotals[$number] ?? 0);
-            $rows[0][$itemIndex + 1] = $this->exportBandCell(
+            $rows[0][$columnIndex + 1] = $this->exportBandCell(
                 $heading."\n".$total.' uploaded',
                 $number,
                 'header',
@@ -603,6 +600,64 @@ final class ESiteFolderSiteService extends AbstractDomainService
         array_splice($rows, 2, 0, [$counts]);
 
         return ['sites' => $rows, 'files' => $fileRows];
+    }
+
+    /**
+     * @param  Collection<int, ESiteFolderRegisterItem>  $items
+     * @param  array<string, list<array{id: string, disk: string, sub_code: ?string, version: int, display_name: string}>>  $filesBySite
+     * @return list<array{item: ESiteFolderRegisterItem, sub_code: ?string, label: string}>
+     */
+    private function exportColumns(Collection $items, array $filesBySite): array
+    {
+        $found = [];
+        foreach ($filesBySite as $key => $files) {
+            $code = explode('|', $key, 2)[1] ?? '';
+            foreach ($files as $file) {
+                $found[$code][strtoupper(trim((string) ($file['sub_code'] ?? '')))] = true;
+            }
+        }
+
+        $columns = [];
+        foreach ($items as $item) {
+            $tags = ESiteFolderFileRules::tags($item->sub_codes);
+            foreach (array_keys($found[(string) $item->code] ?? []) as $tag) {
+                if ($tag !== '' && ! in_array($tag, $tags, true)) {
+                    $tags[] = $tag;
+                }
+            }
+            if ($tags === []) {
+                $columns[] = ['item' => $item, 'sub_code' => null, 'label' => ''];
+
+                continue;
+            }
+            foreach ($tags as $tag) {
+                $columns[] = ['item' => $item, 'sub_code' => $tag, 'label' => $tag];
+            }
+            if (isset($found[(string) $item->code][''])) {
+                $columns[] = ['item' => $item, 'sub_code' => '', 'label' => 'No sub-code'];
+            }
+        }
+
+        return $columns;
+    }
+
+    /**
+     * @param  list<array{id: string, disk: string, sub_code: ?string, version: int, display_name: string}>  $stored
+     * @return array{id: string, disk: string, sub_code: ?string, version: int, display_name: string}|null
+     */
+    private function exportColumnFile(array $stored, ?string $subCode): ?array
+    {
+        if ($subCode === null) {
+            return $stored[0] ?? null;
+        }
+
+        foreach ($stored as $file) {
+            if (strtoupper(trim((string) ($file['sub_code'] ?? ''))) === $subCode) {
+                return $file;
+            }
+        }
+
+        return null;
     }
 
     /**

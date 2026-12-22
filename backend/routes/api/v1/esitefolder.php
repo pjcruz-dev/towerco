@@ -6,6 +6,7 @@ use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderBatchIndexController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderBatchShowController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderBatchSiteStoreController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderBatchStoreController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderFileAccessController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderFileDownloadController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderFileIndexController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderFoundationShowController;
@@ -25,6 +26,11 @@ use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRequirementRejectCont
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRequirementRemarkStoreController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRequirementSubmitController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRequirementVerifyController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRestrictedAccessApproveController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRestrictedAccessBatchStoreController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRestrictedAccessDenyController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRestrictedAccessIndexController;
+use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderRestrictedAccessSiteStoreController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderSiteEventStoreController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderSiteExportController;
 use App\Modules\ESiteFolder\Http\Controllers\V1\ESiteFolderSiteImportController;
@@ -109,8 +115,20 @@ Route::middleware('tenant.module:esitefolder')->group(function (): void {
         ->name('api.tenant.v1.esitefolder.uploads.complete');
     Route::post('esitefolder/uploads/{token}', ESiteFolderUploadFileStoreController::class)
         ->name('api.tenant.v1.esitefolder.uploads.file');
+    Route::get('esitefolder/restricted-access', ESiteFolderRestrictedAccessIndexController::class)
+        ->name('api.tenant.v1.esitefolder.restricted_access.index');
+    Route::post('esitefolder/restricted-access/{accessRequest}/approve', ESiteFolderRestrictedAccessApproveController::class)
+        ->name('api.tenant.v1.esitefolder.restricted_access.approve');
+    Route::post('esitefolder/restricted-access/{accessRequest}/deny', ESiteFolderRestrictedAccessDenyController::class)
+        ->name('api.tenant.v1.esitefolder.restricted_access.deny');
+    Route::post('esitefolder/sites/{site}/restricted-access', ESiteFolderRestrictedAccessSiteStoreController::class)
+        ->name('api.tenant.v1.esitefolder.restricted_access.site');
+    Route::post('esitefolder/batches/{batch}/restricted-access', ESiteFolderRestrictedAccessBatchStoreController::class)
+        ->name('api.tenant.v1.esitefolder.restricted_access.batch');
     Route::get('esitefolder/files', ESiteFolderFileIndexController::class)
         ->name('api.tenant.v1.esitefolder.files.index');
+    Route::get('esitefolder/files/{file}/access', ESiteFolderFileAccessController::class)
+        ->name('api.tenant.v1.esitefolder.files.access');
     Route::get('esitefolder/files/{file}', ESiteFolderFileDownloadController::class)
         ->name('api.tenant.v1.esitefolder.files.download');
 });

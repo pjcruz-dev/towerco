@@ -20,6 +20,7 @@ final class ESiteFolderWorkspaceService
     public function __construct(
         private readonly ESiteFolderSiteService $sites,
         private readonly ESiteFolderRequirementService $requirements,
+        private readonly ESiteFolderRestrictedAccessService $access,
     ) {}
 
     /**
@@ -57,6 +58,7 @@ final class ESiteFolderWorkspaceService
             'site' => $presented,
             'completion' => $summary,
             'batches' => $this->batchesFor($site),
+            'restricted_access' => $this->access->stateForSite($site, $actor),
             'milestones' => $this->milestones($site, $register, $rows, $remarks, $files, $names),
         ];
     }

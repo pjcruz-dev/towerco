@@ -713,10 +713,13 @@ final class ESiteFolderSiteDirectoryTest extends TestCase
         $sheet = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
         $links = (string) $zip->getFromName('xl/worksheets/sheet2.xml');
         $rels = (string) $zip->getFromName('xl/worksheets/_rels/sheet2.xml.rels');
+        $siteRels = (string) $zip->getFromName('xl/worksheets/_rels/sheet1.xml.rels');
         $zip->close();
         @unlink($tmp);
         $this->assertStringContainsString('File links', $workbook);
-        $this->assertStringContainsString('<v>2</v>', $sheet);
+        preg_match_all('#/esitefolder/open/[0-9a-fA-F-]+#', $siteRels, $openLinks);
+        $this->assertCount(2, array_unique($openLinks[0]));
+        $this->assertStringContainsString('<v>1</v>', $sheet);
         $this->assertStringContainsString('<autoFilter', $sheet);
         $this->assertStringContainsString('<mergeCell', $sheet);
         $this->assertStringContainsString('state="frozen"', $sheet);

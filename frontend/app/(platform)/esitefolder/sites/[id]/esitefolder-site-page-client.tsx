@@ -32,6 +32,7 @@ import {
   createESiteFolderUpload,
   downloadESiteFolderFile,
   fetchESiteFolderWorkspace,
+  requestESiteFolderSiteRestrictedAccess,
   rejectESiteFolderRequirement,
   removeESiteFolderFile,
   sendESiteFolderPresignedUpload,
@@ -40,6 +41,7 @@ import {
 } from "@/lib/api/modules/esitefolder-api";
 import { hasPermission, permissions } from "@/lib/rbac/permissions";
 import type {
+  ESiteFolderRestrictedAccess,
   ESiteFolderStoredFile,
   ESiteFolderWorkspaceDocument,
   ESiteFolderWorkspaceMilestone,
@@ -273,12 +275,15 @@ export function ESiteFolderSitePageClient() {
               </div>
             </section>
 
+            <RestrictedAccessBanner siteId={id} access={workspace.restricted_access} />
+
             <div className="space-y-3" data-help="esf-milestones">
               {workspace.milestones.map((milestone) => (
                 <MilestoneCard
                   key={milestone.number}
                   siteId={id}
                   milestone={milestone}
+                  restrictedAccess={workspace.restricted_access}
                   canUpload={canUploadFiles}
                   canRemove={canRemoveFiles}
                   canVerify={canVerify}
@@ -324,9 +329,60 @@ function CompletionBar({ filed, total, pending }: { filed: number; total: number
   );
 }
 
+function RestrictedAccessBanner({
+  siteId,
+  access,
+}: {
+  siteId: string;
+  access: ESiteFolderRestrictedAccess;
+}) {
+  const queryClient = useQueryClient();
+  const [message, setMessage] = useState<string | null>(null);
+  const request = useMutation({
+    mutationFn: () => requestESiteFolderSiteRestrictedAccess(siteId),
+    onSuccess: async () => {
+      setMessage(null);
+      await queryClient.invalidateQueries({ queryKey: ["esitefolder", "workspace", siteId] });
+    },
+    onError: (error) => setMessage(actionError(error)),
+  });
+
+  if (access.can_open && access.status !== "granted") {
+    return null;
+  }
+
+  const expires = access.expires_at ? new Date(access.expires_at).toLocaleString() : null;
+
+  return (
+    <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
+      <h2 className="text-base font-medium text-foreground">Restricted files</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {access.status === "granted" && expires
+          ? `Restricted access is open until ${expires}.`
+          : access.status === "pending"
+            ? "A Restricted Approver has your request. View and download stay closed until it is approved."
+            : access.status === "denied"
+              ? "The last Restricted access request was denied. You can ask again."
+              : "Restricted and Restricted (recommended) files need approval before view or download. One approval covers this site for 3 days."}
+      </p>
+      {message ? (
+        <p className="mt-2 text-sm text-destructive" role="alert">
+          {message}
+        </p>
+      ) : null}
+      {!access.can_open && access.status !== "pending" ? (
+        <Button type="button" className="mt-3" disabled={request.isPending} onClick={() => request.mutate()}>
+          {request.isPending ? "Sending request…" : "Request Restricted access"}
+        </Button>
+      ) : null}
+    </section>
+  );
+}
+
 function MilestoneCard({
   siteId,
   milestone,
+  restrictedAccess,
   canUpload: canUploadFiles,
   canRemove: canRemoveFiles,
   canVerify,
@@ -337,6 +393,7 @@ function MilestoneCard({
 }: {
   siteId: string;
   milestone: ESiteFolderWorkspaceMilestone;
+  restrictedAccess: ESiteFolderRestrictedAccess;
   canUpload: boolean;
   canRemove: boolean;
   canVerify: boolean;
@@ -357,8 +414,12 @@ function MilestoneCard({
     : null;
   const [dismissedFileId, setDismissedFileId] = useState<string | null>(null);
   const [chosenFile, setChosenFile] = useState<{ id: string; name: string } | null>(null);
+  const linkedDocument = linkedFile
+    ? milestone.documents.find((document) => document.latest_file?.id === linkedFile.id) ?? null
+    : null;
+  const linkedLocked = linkedDocument !== null && linkedDocument.library !== "general" && !restrictedAccess.can_open;
   const previewFile = chosenFile
-    ?? (linkedFile && dismissedFileId !== linkedFile.id
+    ?? (linkedFile && !linkedLocked && dismissedFileId !== linkedFile.id
       ? { id: linkedFile.id, name: linkedFile.display_name }
       : null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
@@ -544,7 +605,15 @@ function MilestoneCard({
                               <button
                                 type="button"
                                 className="text-left font-mono text-foreground underline-offset-4 hover:underline"
-                                onClick={() => void downloadESiteFolderFile(file.id, file.display_name)}
+                                onClick={() => {
+                                  if (document.library !== "general" && !restrictedAccess.can_open) {
+                                    setActionMessage("Request Restricted access before opening this file.");
+                                    return;
+                                  }
+                                  void downloadESiteFolderFile(file.id, file.display_name).catch((error: unknown) => {
+                                    setActionMessage(actionError(error));
+                                  });
+                                }}
                               >
                                 {file.display_name}
                               </button>
@@ -552,7 +621,13 @@ function MilestoneCard({
                               <button
                                 type="button"
                                 className="text-foreground underline-offset-4 hover:underline"
-                                onClick={() => setChosenFile({ id: file.id, name: file.display_name })}
+                                onClick={() => {
+                                  if (document.library !== "general" && !restrictedAccess.can_open) {
+                                    setActionMessage("Request Restricted access before opening this file.");
+                                    return;
+                                  }
+                                  setChosenFile({ id: file.id, name: file.display_name });
+                                }}
                               >
                                 Preview
                               </button>

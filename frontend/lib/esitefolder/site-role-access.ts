@@ -13,6 +13,7 @@ export const ESITEFOLDER_NAV_TARGETS = [
   { href: "/esitefolder/sites", label: "Sites" },
   { href: "/esitefolder/register", label: "Documents" },
   { href: "/esitefolder/reports", label: "Reports" },
+  { href: "/esitefolder/restricted-access", label: "Restricted access" },
 ] as const;
 
 export const ESITEFOLDER_LIST_FIELDS = [
@@ -128,6 +129,11 @@ const NAV_RULES: NavRule[] = [
     permissions: ["esitefolder:sites:view"],
     mode: "all",
     action: "view",
+  },
+  {
+    match: (path) => path === "/esitefolder/restricted-access" || path.startsWith("/esitefolder/restricted-access/"),
+    permissions: ["esitefolder:restricted:approve"],
+    mode: "all",
   },
   {
     match: (path) => path === "/esitefolder" || path === "/esitefolder/",

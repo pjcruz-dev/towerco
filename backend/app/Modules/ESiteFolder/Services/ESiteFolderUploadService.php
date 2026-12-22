@@ -602,7 +602,7 @@ final class ESiteFolderUploadService extends AbstractDomainService
             $file = ESiteFolderLatestFile::forRemoval($site, $code, $scoped, $subCode);
             abort_if($file === null, 404);
 
-            $this->libraries->assertFile($actor, $file);
+            $this->libraries->assertStored($actor, $file);
 
             $disk = (string) $file->disk;
             $objectKey = (string) $file->object_key;

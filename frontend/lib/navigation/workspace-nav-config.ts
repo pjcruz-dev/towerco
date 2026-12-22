@@ -139,6 +139,11 @@ export const workspaceNavGroups: WorkspaceNavGroup[] = [
             href: "/esitefolder/reports",
             permissions: ["esitefolder:sites:view"],
           },
+          {
+            title: "Restricted access",
+            href: "/esitefolder/restricted-access",
+            permissions: ["esitefolder:restricted:approve"],
+          },
         ],
       },
       {

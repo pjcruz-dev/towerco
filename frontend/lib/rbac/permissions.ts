@@ -42,6 +42,7 @@ export const permissions = {
   esitefolderSitesManage: "esitefolder:sites:manage",
   esitefolderDocumentsVerify: "esitefolder:documents:verify",
   esitefolderLibrariesRestricted: "esitefolder:libraries:restricted",
+  esitefolderRestrictedApprove: "esitefolder:restricted:approve",
   dynamicEntitiesView: "dynamic_entities:view",
   dynamicEntitiesRecordsManage: "dynamic_entities:records:manage",
   dynamicEntitiesFieldsManage: "dynamic_entities:fields:manage",

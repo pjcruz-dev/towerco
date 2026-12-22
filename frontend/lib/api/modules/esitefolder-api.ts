@@ -5,12 +5,14 @@ import { parseModuleListExportResponse, type ModuleListExportResult } from "@/li
 import type {
   ESiteFolderBatch,
   ESiteFolderBatchDetail,
+  ESiteFolderFileAccess,
   ESiteFolderFoundation,
   ESiteFolderGap,
   ESiteFolderRecurringProposal,
   ESiteFolderRegisterItem,
   ESiteFolderReport,
   ESiteFolderRemark,
+  ESiteFolderRestrictedAccessRow,
   ESiteFolderSite,
   ESiteFolderSiteDetail,
   ESiteFolderSiteListMeta,
@@ -355,6 +357,34 @@ export async function downloadESiteFolderFile(id: string, name: string): Promise
 export async function fetchESiteFolderFileBlob(id: string): Promise<Blob> {
   const response = await apiClient.get<Blob>(`/esitefolder/files/${id}`, { responseType: "blob" });
   return response.data;
+}
+
+export async function fetchESiteFolderFileAccess(id: string): Promise<ESiteFolderFileAccess> {
+  const response = await apiClient.get<{ data: ESiteFolderFileAccess }>(`/esitefolder/files/${id}/access`);
+  return response.data.data;
+}
+
+export async function requestESiteFolderSiteRestrictedAccess(siteId: string, reason?: string): Promise<void> {
+  await apiClient.post(`/esitefolder/sites/${siteId}/restricted-access`, { reason: reason || undefined });
+}
+
+export async function requestESiteFolderBatchRestrictedAccess(batchId: string, reason?: string): Promise<void> {
+  await apiClient.post(`/esitefolder/batches/${batchId}/restricted-access`, { reason: reason || undefined });
+}
+
+export async function fetchESiteFolderRestrictedAccessQueue(page = 1): Promise<PaginatedEnvelope<ESiteFolderRestrictedAccessRow>> {
+  const response = await apiClient.get<PaginatedEnvelope<ESiteFolderRestrictedAccessRow>>("/esitefolder/restricted-access", {
+    params: { page },
+  });
+  return response.data;
+}
+
+export async function approveESiteFolderRestrictedAccess(id: string): Promise<void> {
+  await apiClient.post(`/esitefolder/restricted-access/${id}/approve`);
+}
+
+export async function denyESiteFolderRestrictedAccess(id: string): Promise<void> {
+  await apiClient.post(`/esitefolder/restricted-access/${id}/deny`);
 }
 
 export async function submitESiteFolderRequirement(

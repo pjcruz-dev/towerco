@@ -15,6 +15,6 @@ class ESiteFolderBatchShowController extends AbstractApiController
     {
         abort_unless($request->user()?->can('esitefolder:sites:view'), 403);
 
-        return $this->ok($batches->show($batch));
+        return $this->ok($batches->show($batch, $request->user()));
     }
 }
