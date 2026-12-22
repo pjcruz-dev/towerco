@@ -88,27 +88,12 @@ export function ESiteFolderBatchPageClient() {
               </p>
             </header>
 
-            {batch.restricted_access && !batch.restricted_access.can_open ? (
+            {batch.restricted_access && batch.restricted_access.status !== "approver" && batch.documents.some((document) => document.library !== "general") ? (
               <section className="rounded-xl border border-border bg-card p-4 shadow-sm">
                 <h2 className="text-base font-medium text-foreground">Restricted files</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {batch.restricted_access.status === "pending"
-                    ? "A Restricted Approver has your request. View and download stay closed until it is approved."
-                    : "Restricted files on this batch need approval before view or download. One approval lasts 3 days."}
+                  Restricted files on this batch need approval before view or download. Request the code you need. One approval opens that code for 3 days.
                 </p>
-                {batch.restricted_access.status !== "pending" ? (
-                  <Button
-                    type="button"
-                    className="mt-3"
-                    onClick={() => {
-                      void requestESiteFolderBatchRestrictedAccess(id)
-                        .then(() => queryClient.invalidateQueries({ queryKey: ["esitefolder", "batch", id] }))
-                        .catch((error: unknown) => setMessage(fieldMessage(error)));
-                    }}
-                  >
-                    Request Restricted access
-                  </Button>
-                ) : null}
               </section>
             ) : null}
 
@@ -143,8 +128,8 @@ export function ESiteFolderBatchPageClient() {
                               type="button"
                               className="mt-1 block font-mono text-xs text-foreground underline-offset-4 hover:underline"
                               onClick={() => {
-                                if (document.library !== "general" && batch.restricted_access && !batch.restricted_access.can_open) {
-                                  setMessage("Request Restricted access before opening this file.");
+                                if (document.library !== "general" && document.restricted_access?.can_open !== true) {
+                                  setMessage(`Request ${document.code} access before opening this file.`);
                                   return;
                                 }
                                 void downloadESiteFolderFile(document.latest_file?.id ?? "", document.latest_file?.display_name ?? "file.pdf")
@@ -153,6 +138,33 @@ export function ESiteFolderBatchPageClient() {
                             >
                               {document.latest_file.display_name}
                             </button>
+                          ) : null}
+                          {document.library !== "general" && document.restricted_access?.status !== "approver" ? (
+                            <div className="mt-2">
+                              <p className="text-xs text-muted-foreground">
+                                {document.restricted_access?.status === "granted"
+                                  ? `${document.code} access is open.`
+                                  : document.restricted_access?.status === "pending"
+                                    ? `A Restricted Approver has your ${document.code} request.`
+                                    : document.restricted_access?.status === "denied"
+                                      ? `The last ${document.code} request was denied. You can ask again.`
+                                      : `Request ${document.code} before view or download.`}
+                              </p>
+                              {document.restricted_access?.can_open !== true && document.restricted_access?.status !== "pending" ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  className="mt-2"
+                                  onClick={() => {
+                                    void requestESiteFolderBatchRestrictedAccess(id, document.code)
+                                      .then(() => queryClient.invalidateQueries({ queryKey: ["esitefolder", "batch", id] }))
+                                      .catch((error: unknown) => setMessage(fieldMessage(error)));
+                                  }}
+                                >
+                                  Request {document.code} access
+                                </Button>
+                              ) : null}
+                            </div>
                           ) : null}
                         </td>
                         <td className="px-2 py-2">

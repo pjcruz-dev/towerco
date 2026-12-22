@@ -69,7 +69,7 @@ export function ESiteFolderRestrictedAccessPageClient() {
         <header>
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Restricted access</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Approve a request to open every Restricted file on that site for 3 days. The requester gets an email when you decide.
+            Approve a request to open that Restricted code on the site for 3 days. The requester gets an email when you decide.
           </p>
         </header>
 
@@ -100,6 +100,7 @@ export function ESiteFolderRestrictedAccessPageClient() {
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
                   <th scope="col" className="px-4 py-2.5">Site</th>
+                  <th scope="col" className="px-4 py-2.5">Code</th>
                   <th scope="col" className="px-4 py-2.5">Requester</th>
                   <th scope="col" className="px-4 py-2.5">Reason</th>
                   <th scope="col" className="px-4 py-2.5 text-right">Actions</th>
@@ -118,6 +119,12 @@ export function ESiteFolderRestrictedAccessPageClient() {
                         ) : (
                           placeLabel(row)
                         )}
+                      </td>
+                      <td className="px-4 py-2.5 align-middle">
+                        <span className="font-mono text-xs text-foreground">{row.register_code ?? "—"}</span>
+                        {row.document_name ? (
+                          <span className="mt-0.5 block text-xs text-muted-foreground">{row.document_name}</span>
+                        ) : null}
                       </td>
                       <td className="px-4 py-2.5 align-middle text-foreground">
                         {row.requester_name}

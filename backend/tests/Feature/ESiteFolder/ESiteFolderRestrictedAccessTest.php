@@ -63,7 +63,7 @@ final class ESiteFolderRestrictedAccessTest extends TestCase
 
     public function test_restricted_file_needs_a_three_day_grant_before_download(): void
     {
-        [$siteId, $fileId, $contributor, $approver] = $this->filedRestrictedSite();
+        [$siteId, $fileId, $contributor, $approver, $code] = $this->filedRestrictedSite();
 
         $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
             ->get('/api/v1/esitefolder/files/'.$fileId)
@@ -74,19 +74,21 @@ final class ESiteFolderRestrictedAccessTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.restricted', true)
             ->assertJsonPath('data.can_open', false)
+            ->assertJsonPath('data.register_code', $code)
             ->assertJsonPath('data.status', 'none');
 
         $requested = $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
             ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access', [
+                'code' => $code,
                 'reason' => 'Need the title for closing.',
             ]);
-        $requested->assertCreated()->assertJsonPath('data.status', 'pending');
+        $requested->assertCreated()->assertJsonPath('data.status', 'pending')->assertJsonPath('data.register_code', $code);
         $requestId = (string) $requested->json('data.id');
 
         Notification::assertSentTo($approver, ESiteFolderRestrictedAccessMail::class);
 
         $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
-            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access')
+            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access', ['code' => $code])
             ->assertUnprocessable();
 
         $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
@@ -95,7 +97,7 @@ final class ESiteFolderRestrictedAccessTest extends TestCase
 
         $queue = $this->actingAs($approver, 'sanctum')->withHeaders($this->tenantApiHeaders())
             ->getJson('/api/v1/esitefolder/restricted-access');
-        $queue->assertOk()->assertJsonPath('data.0.id', $requestId);
+        $queue->assertOk()->assertJsonPath('data.0.id', $requestId)->assertJsonPath('data.0.register_code', $code);
 
         $this->actingAs($approver, 'sanctum')->withHeaders($this->tenantApiHeaders())
             ->get('/api/v1/esitefolder/files/'.$fileId)
@@ -132,10 +134,10 @@ final class ESiteFolderRestrictedAccessTest extends TestCase
 
     public function test_a_denied_request_keeps_the_file_closed_and_a_viewer_can_ask_again(): void
     {
-        [$siteId, $fileId, $contributor, $approver] = $this->filedRestrictedSite();
+        [$siteId, $fileId, $contributor, $approver, $code] = $this->filedRestrictedSite();
 
         $requested = $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
-            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access');
+            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access', ['code' => $code]);
         $requested->assertCreated();
 
         $this->actingAs($approver, 'sanctum')->withHeaders($this->tenantApiHeaders())
@@ -150,18 +152,45 @@ final class ESiteFolderRestrictedAccessTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
-            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access')
+            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access', ['code' => $code])
             ->assertCreated();
+    }
+
+    public function test_approving_one_code_does_not_open_another_restricted_code(): void
+    {
+        [$siteId, $fileId, $contributor, $approver, $code] = $this->filedRestrictedSite();
+        $otherCode = $code === 'D26' ? 'D14' : 'D26';
+        $otherFileId = $this->fileRestrictedCode($siteId, $contributor, $otherCode);
+
+        $requested = $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access', ['code' => $code]);
+        $requested->assertCreated();
+
+        $this->actingAs($approver, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/restricted-access/'.$requested->json('data.id').'/approve')
+            ->assertOk();
+
+        $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->get('/api/v1/esitefolder/files/'.$fileId)
+            ->assertOk();
+        $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->get('/api/v1/esitefolder/files/'.$otherFileId)
+            ->assertForbidden();
+        $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->getJson('/api/v1/esitefolder/files/'.$otherFileId.'/access')
+            ->assertOk()
+            ->assertJsonPath('data.can_open', false)
+            ->assertJsonPath('data.register_code', $otherCode);
     }
 
     public function test_restricted_access_endpoints_are_gated_and_tenant_scoped(): void
     {
-        [$siteId, $fileId, $contributor] = $this->filedRestrictedSite();
+        [$siteId, $fileId, $contributor, , $code] = $this->filedRestrictedSite();
 
         auth()->forgetGuards();
 
         $this->withHeaders($this->tenantApiHeaders())
-            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access')
+            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access', ['code' => $code])
             ->assertUnauthorized();
         $this->withHeaders($this->tenantApiHeaders())
             ->getJson('/api/v1/esitefolder/restricted-access')
@@ -175,11 +204,22 @@ final class ESiteFolderRestrictedAccessTest extends TestCase
             ->assertForbidden();
 
         $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['code']);
+        $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
             ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access', [
+                'code' => $code,
                 'reason' => str_repeat('a', 501),
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['reason']);
+        $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access', [
+                'code' => 'D01',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['code']);
 
         $other = Tenant::withoutEvents(function (): Tenant {
             $tenant = Tenant::query()->create(['id' => (string) Str::uuid()]);
@@ -206,7 +246,7 @@ final class ESiteFolderRestrictedAccessTest extends TestCase
             ->assertNotFound();
         $this->actingAs($otherAdmin, 'sanctum')
             ->withHeaders(['X-Tenant-Id' => $other->id])
-            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access')
+            ->postJson('/api/v1/esitefolder/sites/'.$siteId.'/restricted-access', ['code' => $code])
             ->assertNotFound();
     }
 
@@ -220,16 +260,23 @@ final class ESiteFolderRestrictedAccessTest extends TestCase
         $this->assertContains('esitefolder:sites:view', $names);
         $this->assertNotContains('esitefolder:sites:manage', $names);
 
+        $codeMigration = require base_path('database/migrations/tenant/2026_12_22_170000_add_register_code_to_esf_restricted_access_requests.php');
         $migration = require base_path('database/migrations/tenant/2026_12_22_160000_create_esf_restricted_access_requests_table.php');
+        $codeMigration->down();
+        $this->assertFalse(Schema::hasColumn('esf_restricted_access_requests', 'register_code'));
+        $codeMigration->up();
+        $this->assertTrue(Schema::hasColumn('esf_restricted_access_requests', 'register_code'));
         $migration->down();
         $this->assertFalse(Schema::hasTable('esf_restricted_access_requests'));
         $migration->up();
+        $codeMigration->up();
         $this->assertTrue(Schema::hasTable('esf_restricted_access_requests'));
+        $this->assertTrue(Schema::hasColumn('esf_restricted_access_requests', 'register_code'));
         tenancy()->end();
     }
 
     /**
-     * @return array{0: string, 1: string, 2: TenantUser, 3: TenantUser}
+     * @return array{0: string, 1: string, 2: TenantUser, 3: TenantUser, 4: string}
      */
     private function filedRestrictedSite(): array
     {
@@ -287,6 +334,38 @@ final class ESiteFolderRestrictedAccessTest extends TestCase
         tenancy()->end();
         $this->assertNotSame('', $fileId);
 
-        return [$siteId, $fileId, $contributor, $approver];
+        return [$siteId, $fileId, $contributor, $approver, $code];
+    }
+
+    private function fileRestrictedCode(string $siteId, TenantUser $contributor, string $code): string
+    {
+        $item = collect(ESiteFolderRegisterCatalog::items())->first(
+            static fn (array $row): bool => $row['code'] === $code,
+        );
+        $this->assertIsArray($item);
+        $tags = ESiteFolderFileRules::tags($item['sub_codes']);
+        $subCode = $tags[0] ?? null;
+
+        $opened = $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->postJson('/api/v1/esitefolder/uploads', array_filter([
+                'site_id' => $siteId,
+                'code' => $code,
+                'sub_code' => $subCode,
+                'size_bytes' => strlen($this->pdf),
+            ], static fn (mixed $value): bool => $value !== null));
+        $opened->assertCreated();
+
+        $stored = $this->actingAs($contributor, 'sanctum')->withHeaders($this->tenantApiHeaders())
+            ->post('/api/v1/esitefolder/uploads/'.$opened->json('data.token'), [
+                'file' => UploadedFile::fake()->createWithContent('file.pdf', $this->pdf),
+            ]);
+        $stored->assertCreated();
+
+        tenancy()->initialize($this->testTenant);
+        $fileId = (string) ESiteFolderFile::query()->where('esf_site_id', $siteId)->where('register_code', $code)->value('id');
+        tenancy()->end();
+        $this->assertNotSame('', $fileId);
+
+        return $fileId;
     }
 }

@@ -59,7 +59,7 @@ final class ESiteFolderWorkspaceService
             'completion' => $summary,
             'batches' => $this->batchesFor($site),
             'restricted_access' => $this->access->stateForSite($site, $actor),
-            'milestones' => $this->milestones($site, $register, $rows, $remarks, $files, $names),
+            'milestones' => $this->milestones($site, $register, $rows, $remarks, $files, $names, $actor),
         ];
     }
 
@@ -71,7 +71,7 @@ final class ESiteFolderWorkspaceService
      * @param  Collection<string, string>  $names
      * @return list<array<string, mixed>>
      */
-    private function milestones(ESiteFolderSite $site, Collection $register, Collection $rows, Collection $remarks, Collection $files, Collection $names): array
+    private function milestones(ESiteFolderSite $site, Collection $register, Collection $rows, Collection $remarks, Collection $files, Collection $names, ?Authenticatable $actor): array
     {
         $cards = [];
         for ($number = 1; $number <= 7; $number++) {
@@ -135,6 +135,13 @@ final class ESiteFolderWorkspaceService
                         'created_at' => $remark->created_at?->toIso8601String(),
                     ])->values()->all(),
                     'file_count' => $files->get($item->code, collect())->count(),
+                    'restricted_access' => $this->access->stateForCode(
+                        $actor,
+                        (string) $item->library,
+                        (string) $item->code,
+                        (string) $site->id,
+                        null,
+                    ),
                     'latest_file' => $this->fileCard($files->get($item->code, collect())->first(), $names),
                     'previous_files' => $files->get($item->code, collect())->slice(1)->map(
                         fn (ESiteFolderFile $file): array => $this->fileCard($file, $names) ?? [],

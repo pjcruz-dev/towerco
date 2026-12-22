@@ -7,6 +7,7 @@ namespace App\Modules\ESiteFolder\Services;
 use App\Core\Services\AbstractDomainService;
 use App\Modules\ESiteFolder\Models\ESiteFolderBatch;
 use App\Modules\ESiteFolder\Models\ESiteFolderFile;
+use App\Modules\ESiteFolder\Models\ESiteFolderRegisterItem;
 use App\Modules\ESiteFolder\Models\ESiteFolderRestrictedAccessRequest;
 use App\Modules\ESiteFolder\Models\ESiteFolderSite;
 use App\Modules\ESiteFolder\Notifications\ESiteFolderRestrictedAccessMail;
@@ -46,7 +47,17 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
             return false;
         }
 
-        return $this->activeGrant((string) $userId, $file->esf_site_id !== null ? (string) $file->esf_site_id : null, $file->esf_batch_id !== null ? (string) $file->esf_batch_id : null);
+        $code = trim((string) $file->register_code);
+        if ($code === '') {
+            return false;
+        }
+
+        return $this->activeGrant(
+            (string) $userId,
+            $file->esf_site_id !== null ? (string) $file->esf_site_id : null,
+            $file->esf_batch_id !== null ? (string) $file->esf_batch_id : null,
+            $code,
+        );
     }
 
     /**
@@ -54,7 +65,7 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
      */
     public function stateForSite(ESiteFolderSite $site, ?Authenticatable $actor): array
     {
-        return $this->state($actor, (string) $site->id, null);
+        return $this->approverState($actor);
     }
 
     /**
@@ -62,19 +73,37 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
      */
     public function stateForBatch(ESiteFolderBatch $batch, ?Authenticatable $actor): array
     {
-        return $this->state($actor, null, (string) $batch->id);
+        return $this->approverState($actor);
     }
 
     /**
-     * @return array{restricted: bool, can_open: bool, site_id: ?string, batch_id: ?string, status: string, expires_at: ?string, request_id: ?string}
+     * @return array{can_open: bool, status: string, expires_at: ?string, request_id: ?string}
+     */
+    public function stateForCode(
+        ?Authenticatable $actor,
+        string $library,
+        string $code,
+        ?string $siteId,
+        ?string $batchId,
+    ): array {
+        if (! str_starts_with($library, 'restricted')) {
+            return ['can_open' => true, 'status' => 'open', 'expires_at' => null, 'request_id' => null];
+        }
+
+        return $this->state($actor, $siteId, $batchId, $code);
+    }
+
+    /**
+     * @return array{restricted: bool, can_open: bool, site_id: ?string, batch_id: ?string, register_code: string, status: string, expires_at: ?string, request_id: ?string}
      */
     public function fileAccess(ESiteFolderFile $file, ?Authenticatable $actor): array
     {
         $restricted = (string) $file->disk === (string) config('toweros.esitefolder.restricted_disk');
         $siteId = $file->esf_site_id !== null ? (string) $file->esf_site_id : null;
         $batchId = $file->esf_batch_id !== null ? (string) $file->esf_batch_id : null;
+        $code = (string) $file->register_code;
         $state = $restricted
-            ? $this->state($actor, $siteId, $batchId)
+            ? $this->state($actor, $siteId, $batchId, $code)
             : ['can_open' => true, 'status' => 'open', 'expires_at' => null, 'request_id' => null];
 
         return [
@@ -82,6 +111,7 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
             'can_open' => $state['can_open'],
             'site_id' => $siteId,
             'batch_id' => $batchId,
+            'register_code' => $code,
             'status' => $state['status'],
             'expires_at' => $state['expires_at'],
             'request_id' => $state['request_id'],
@@ -91,19 +121,22 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
     /**
      * @return array<string, mixed>
      */
-    public function requestForSite(ESiteFolderSite $site, Authenticatable $actor, ?string $reason): array
+    public function requestForSite(ESiteFolderSite $site, Authenticatable $actor, string $code, ?string $reason): array
     {
-        return $this->request($actor, (string) $site->id, null, (string) $site->anchor_site_id, $reason);
+        $item = $this->restrictedItem($code, 'site');
+
+        return $this->request($actor, (string) $site->id, null, (string) $item->code, (string) $site->anchor_site_id, $reason);
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function requestForBatch(ESiteFolderBatch $batch, Authenticatable $actor, ?string $reason): array
+    public function requestForBatch(ESiteFolderBatch $batch, Authenticatable $actor, string $code, ?string $reason): array
     {
+        $item = $this->restrictedItem($code, 'batch');
         $label = trim((string) $batch->mno.' '.(string) ($batch->reference ?? ''));
 
-        return $this->request($actor, null, (string) $batch->id, $label !== '' ? $label : 'batch', $reason);
+        return $this->request($actor, null, (string) $batch->id, (string) $item->code, $label !== '' ? $label : 'batch', $reason);
     }
 
     /**
@@ -130,16 +163,23 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
             ->whereIn('id', $rows->pluck('requester_id')->unique()->values()->all())
             ->get(['id', 'name', 'email'])
             ->keyBy('id');
+        $items = ESiteFolderRegisterItem::query()
+            ->whereIn('code', $rows->pluck('register_code')->filter()->unique()->values()->all())
+            ->get(['code', 'name'])
+            ->keyBy('code');
 
-        $data = $rows->map(function (ESiteFolderRestrictedAccessRequest $row) use ($sites, $batches, $users): array {
+        $data = $rows->map(function (ESiteFolderRestrictedAccessRequest $row) use ($sites, $batches, $users, $items): array {
             $site = $row->esf_site_id !== null ? $sites->get($row->esf_site_id) : null;
             $batch = $row->esf_batch_id !== null ? $batches->get($row->esf_batch_id) : null;
             $user = $users->get($row->requester_id);
+            $item = $row->register_code !== null ? $items->get($row->register_code) : null;
 
             return [
                 'id' => (string) $row->id,
                 'site_id' => $row->esf_site_id !== null ? (string) $row->esf_site_id : null,
                 'batch_id' => $row->esf_batch_id !== null ? (string) $row->esf_batch_id : null,
+                'register_code' => $row->register_code !== null ? (string) $row->register_code : null,
+                'document_name' => $item === null ? null : (string) $item->name,
                 'anchor_site_id' => $site === null ? null : (string) $site->anchor_site_id,
                 'batch_label' => $batch === null ? null : trim((string) $batch->mno.' '.(string) ($batch->reference ?? '')),
                 'requester_name' => $user === null ? '' : (string) $user->name,
@@ -187,18 +227,30 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
     /**
      * @return array{can_open: bool, status: string, expires_at: ?string, request_id: ?string}
      */
-    private function state(?Authenticatable $actor, ?string $siteId, ?string $batchId): array
+    private function approverState(?Authenticatable $actor): array
+    {
+        if ($actor?->can('esitefolder:restricted:approve') === true) {
+            return ['can_open' => true, 'status' => 'approver', 'expires_at' => null, 'request_id' => null];
+        }
+
+        return ['can_open' => false, 'status' => 'none', 'expires_at' => null, 'request_id' => null];
+    }
+
+    /**
+     * @return array{can_open: bool, status: string, expires_at: ?string, request_id: ?string}
+     */
+    private function state(?Authenticatable $actor, ?string $siteId, ?string $batchId, string $code): array
     {
         if ($actor?->can('esitefolder:restricted:approve') === true) {
             return ['can_open' => true, 'status' => 'approver', 'expires_at' => null, 'request_id' => null];
         }
 
         $userId = $actor?->getAuthIdentifier();
-        if (! is_string($userId) && ! is_int($userId)) {
+        if ((! is_string($userId) && ! is_int($userId)) || trim($code) === '') {
             return ['can_open' => false, 'status' => 'none', 'expires_at' => null, 'request_id' => null];
         }
 
-        $grant = $this->grantQuery((string) $userId, $siteId, $batchId)
+        $grant = $this->grantQuery((string) $userId, $siteId, $batchId, $code)
             ->where('status', ESiteFolderRestrictedAccessRequest::STATUS_APPROVED)
             ->where('expires_at', '>', now())
             ->orderByDesc('expires_at')
@@ -212,7 +264,7 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
             ];
         }
 
-        $pending = $this->grantQuery((string) $userId, $siteId, $batchId)
+        $pending = $this->grantQuery((string) $userId, $siteId, $batchId, $code)
             ->where('status', ESiteFolderRestrictedAccessRequest::STATUS_PENDING)
             ->orderByDesc('created_at')
             ->first();
@@ -220,7 +272,7 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
             return ['can_open' => false, 'status' => 'pending', 'expires_at' => null, 'request_id' => (string) $pending->id];
         }
 
-        $denied = $this->grantQuery((string) $userId, $siteId, $batchId)
+        $denied = $this->grantQuery((string) $userId, $siteId, $batchId, $code)
             ->where('status', ESiteFolderRestrictedAccessRequest::STATUS_DENIED)
             ->orderByDesc('decided_at')
             ->first();
@@ -233,9 +285,9 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
         ];
     }
 
-    private function activeGrant(string $userId, ?string $siteId, ?string $batchId): bool
+    private function activeGrant(string $userId, ?string $siteId, ?string $batchId, string $code): bool
     {
-        return $this->grantQuery($userId, $siteId, $batchId)
+        return $this->grantQuery($userId, $siteId, $batchId, $code)
             ->where('status', ESiteFolderRestrictedAccessRequest::STATUS_APPROVED)
             ->where('expires_at', '>', now())
             ->exists();
@@ -244,9 +296,11 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
     /**
      * @return Builder<ESiteFolderRestrictedAccessRequest>
      */
-    private function grantQuery(string $userId, ?string $siteId, ?string $batchId)
+    private function grantQuery(string $userId, ?string $siteId, ?string $batchId, string $code)
     {
-        $query = ESiteFolderRestrictedAccessRequest::query()->where('requester_id', $userId);
+        $query = ESiteFolderRestrictedAccessRequest::query()
+            ->where('requester_id', $userId)
+            ->where('register_code', $code);
         if ($siteId !== null) {
             return $query->where('esf_site_id', $siteId);
         }
@@ -257,11 +311,41 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
         return $query->whereRaw('1 = 0');
     }
 
+    private function restrictedItem(string $code, string $scope): ESiteFolderRegisterItem
+    {
+        $item = ESiteFolderRegisterItem::query()->where('code', $code)->first();
+        if ($item === null) {
+            throw ValidationException::withMessages([
+                'code' => 'That register code is not on this folder.',
+            ]);
+        }
+        if (! str_starts_with((string) $item->library, 'restricted')) {
+            throw ValidationException::withMessages([
+                'code' => 'That code is not Restricted.',
+            ]);
+        }
+        if ((string) $item->scope !== $scope) {
+            throw ValidationException::withMessages([
+                'code' => $scope === 'site'
+                    ? 'Request that Restricted code on the site.'
+                    : 'Request that Restricted code on the batch.',
+            ]);
+        }
+
+        return $item;
+    }
+
     /**
      * @return array<string, mixed>
      */
-    private function request(Authenticatable $actor, ?string $siteId, ?string $batchId, string $label, ?string $reason): array
-    {
+    private function request(
+        Authenticatable $actor,
+        ?string $siteId,
+        ?string $batchId,
+        string $code,
+        string $place,
+        ?string $reason,
+    ): array {
         $userId = (string) $actor->getAuthIdentifier();
         if ($actor->can('esitefolder:restricted:approve') === true) {
             throw ValidationException::withMessages([
@@ -269,22 +353,24 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
             ]);
         }
 
-        $state = $this->state($actor, $siteId, $batchId);
+        $state = $this->state($actor, $siteId, $batchId, $code);
         if ($state['can_open']) {
             throw ValidationException::withMessages([
-                'access' => 'Restricted access is already open.',
+                'access' => 'Restricted access is already open for '.$code.'.',
             ]);
         }
         if ($state['status'] === 'pending') {
             throw ValidationException::withMessages([
-                'access' => 'A Restricted access request is already waiting.',
+                'access' => 'A Restricted access request for '.$code.' is already waiting.',
             ]);
         }
 
-        $created = $this->transaction(function () use ($userId, $siteId, $batchId, $reason, $actor, $label): ESiteFolderRestrictedAccessRequest {
+        $label = $code.' on '.$place;
+        $created = $this->transaction(function () use ($userId, $siteId, $batchId, $code, $reason, $actor, $label, $place): ESiteFolderRestrictedAccessRequest {
             $row = ESiteFolderRestrictedAccessRequest::query()->create([
                 'esf_site_id' => $siteId,
                 'esf_batch_id' => $batchId,
+                'register_code' => $code,
                 'requester_id' => $userId,
                 'status' => ESiteFolderRestrictedAccessRequest::STATUS_PENDING,
                 'reason' => $reason,
@@ -296,9 +382,9 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
                 summary: 'Requested Restricted access for '.$label.'.',
                 entityType: $siteId !== null ? 'esf_site' : 'esf_batch',
                 entityId: $siteId ?? $batchId,
-                entityLabel: $label,
+                entityLabel: $place,
                 actor: $actor,
-                metadata: ['request_id' => (string) $row->id],
+                metadata: ['request_id' => (string) $row->id, 'register_code' => $code],
                 category: WorkspaceAuditTaxonomy::CATEGORY_ACCESS,
                 severity: WorkspaceAuditTaxonomy::SEVERITY_MEDIUM,
             );
@@ -349,6 +435,7 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
                 metadata: [
                     'request_id' => (string) $locked->id,
                     'requester_id' => (string) $locked->requester_id,
+                    'register_code' => $locked->register_code,
                     'expires_at' => $expires?->toIso8601String(),
                 ],
                 category: WorkspaceAuditTaxonomy::CATEGORY_ACCESS,
@@ -379,7 +466,7 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
             $this->sendMail(
                 $approver,
                 'Restricted access requested',
-                $name.' requested Restricted access for '.$label.'. Approval opens every Restricted file there for 3 days.',
+                $name.' requested Restricted access for '.$label.'. Approval opens that code for 3 days.',
                 '/esitefolder/restricted-access',
                 'Open the request queue',
             );
@@ -429,15 +516,17 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
 
     private function label(ESiteFolderRestrictedAccessRequest $request): string
     {
+        $code = trim((string) $request->register_code);
+        $place = 'site';
         if ($request->esf_site_id !== null) {
             $site = ESiteFolderSite::query()->find($request->esf_site_id);
-
-            return $site === null ? 'site' : (string) $site->anchor_site_id;
+            $place = $site === null ? 'site' : (string) $site->anchor_site_id;
+        } else {
+            $batch = $request->esf_batch_id !== null ? ESiteFolderBatch::query()->find($request->esf_batch_id) : null;
+            $place = $batch === null ? 'batch' : trim((string) $batch->mno.' '.(string) ($batch->reference ?? ''));
         }
 
-        $batch = $request->esf_batch_id !== null ? ESiteFolderBatch::query()->find($request->esf_batch_id) : null;
-
-        return $batch === null ? 'batch' : trim((string) $batch->mno.' '.(string) ($batch->reference ?? ''));
+        return $code !== '' ? $code.' on '.$place : $place;
     }
 
     /**
@@ -449,6 +538,7 @@ final class ESiteFolderRestrictedAccessService extends AbstractDomainService
             'id' => (string) $request->id,
             'site_id' => $request->esf_site_id !== null ? (string) $request->esf_site_id : null,
             'batch_id' => $request->esf_batch_id !== null ? (string) $request->esf_batch_id : null,
+            'register_code' => $request->register_code !== null ? (string) $request->register_code : null,
             'status' => (string) $request->status,
             'reason' => $request->reason,
             'expires_at' => $request->expires_at?->toIso8601String(),

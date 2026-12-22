@@ -19,6 +19,7 @@ class ESiteFolderRestrictedAccessRequest extends BaseModel
     protected $fillable = [
         'esf_site_id',
         'esf_batch_id',
+        'register_code',
         'requester_id',
         'status',
         'reason',

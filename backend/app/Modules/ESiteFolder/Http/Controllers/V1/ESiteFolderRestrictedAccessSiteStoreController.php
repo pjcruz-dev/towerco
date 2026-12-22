@@ -23,12 +23,14 @@ class ESiteFolderRestrictedAccessSiteStoreController extends AbstractApiControll
         abort_if($actor === null, 403);
 
         $validated = $request->validate([
+            'code' => ['required', 'string', 'max:16'],
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
 
         return $this->created($access->requestForSite(
             $sites->find($site),
             $actor,
+            (string) $validated['code'],
             isset($validated['reason']) ? (string) $validated['reason'] : null,
         ));
     }

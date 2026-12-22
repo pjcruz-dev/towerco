@@ -364,12 +364,12 @@ export async function fetchESiteFolderFileAccess(id: string): Promise<ESiteFolde
   return response.data.data;
 }
 
-export async function requestESiteFolderSiteRestrictedAccess(siteId: string, reason?: string): Promise<void> {
-  await apiClient.post(`/esitefolder/sites/${siteId}/restricted-access`, { reason: reason || undefined });
+export async function requestESiteFolderSiteRestrictedAccess(siteId: string, code: string, reason?: string): Promise<void> {
+  await apiClient.post(`/esitefolder/sites/${siteId}/restricted-access`, { code, reason: reason || undefined });
 }
 
-export async function requestESiteFolderBatchRestrictedAccess(batchId: string, reason?: string): Promise<void> {
-  await apiClient.post(`/esitefolder/batches/${batchId}/restricted-access`, { reason: reason || undefined });
+export async function requestESiteFolderBatchRestrictedAccess(batchId: string, code: string, reason?: string): Promise<void> {
+  await apiClient.post(`/esitefolder/batches/${batchId}/restricted-access`, { code, reason: reason || undefined });
 }
 
 export async function fetchESiteFolderRestrictedAccessQueue(page = 1): Promise<PaginatedEnvelope<ESiteFolderRestrictedAccessRow>> {

@@ -77,9 +77,9 @@ export function ESiteFolderFileOpenPageClient({ fileId }: { fileId: string }) {
     setError(null);
     try {
       if (access.site_id) {
-        await requestESiteFolderSiteRestrictedAccess(access.site_id);
+        await requestESiteFolderSiteRestrictedAccess(access.site_id, access.register_code);
       } else if (access.batch_id) {
-        await requestESiteFolderBatchRestrictedAccess(access.batch_id);
+        await requestESiteFolderBatchRestrictedAccess(access.batch_id, access.register_code);
       }
       const nextAccess = await fetchESiteFolderFileAccess(fileId);
       setAccess(nextAccess);
@@ -115,7 +115,7 @@ export function ESiteFolderFileOpenPageClient({ fileId }: { fileId: string }) {
             <p className="mt-1 text-sm text-muted-foreground">
               {access?.status === "pending"
                 ? "A Restricted Approver has your request. This file opens after approval, for 3 days."
-                : "Ask for Restricted access. One approval covers every Restricted file on this site for 3 days."}
+                : `Ask for ${access?.register_code ?? "this code"} access. One approval opens that code on this site for 3 days.`}
             </p>
             {access?.status !== "pending" ? (
               <Button type="button" className="mt-3" disabled={requesting} onClick={() => void requestAccess()}>

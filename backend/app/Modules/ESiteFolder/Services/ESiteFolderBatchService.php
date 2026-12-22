@@ -91,7 +91,7 @@ final class ESiteFolderBatchService extends AbstractDomainService
         abort_if($batch === null, 404);
 
         return [
-            ...$this->present($batch, true),
+            ...$this->present($batch, true, $actor),
             'restricted_access' => $this->access->stateForBatch($batch, $actor),
         ];
     }
@@ -151,14 +151,14 @@ final class ESiteFolderBatchService extends AbstractDomainService
                 severity: WorkspaceAuditTaxonomy::SEVERITY_LOW,
             );
 
-            return $this->show((string) $batch->id);
+            return $this->show((string) $batch->id, $actor);
         });
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function present(ESiteFolderBatch $batch, bool $detail): array
+    private function present(ESiteFolderBatch $batch, bool $detail, ?Authenticatable $actor = null): array
     {
         $row = [
             'id' => (string) $batch->id,
@@ -183,7 +183,7 @@ final class ESiteFolderBatchService extends AbstractDomainService
             ->where('scope', 'batch')
             ->orderBy('sort_order')
             ->get()
-            ->map(static function (ESiteFolderRegisterItem $item) use ($latest): array {
+            ->map(function (ESiteFolderRegisterItem $item) use ($latest, $batch, $actor): array {
                 $file = $latest->get($item->code);
 
                 return [
@@ -194,6 +194,13 @@ final class ESiteFolderBatchService extends AbstractDomainService
                     'status' => 'shared',
                     'sub_codes' => $item->sub_codes,
                     'subcodes_proposed' => (bool) $item->subcodes_proposed,
+                    'restricted_access' => $this->access->stateForCode(
+                        $actor,
+                        (string) $item->library,
+                        (string) $item->code,
+                        null,
+                        (string) $batch->id,
+                    ),
                     'latest_file' => ESiteFolderFileRules::summary($file instanceof ESiteFolderFile ? $file : null),
                 ];
             })

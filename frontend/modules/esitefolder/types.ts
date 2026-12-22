@@ -124,6 +124,7 @@ export type ESiteFolderWorkspaceDocument = {
   na_reason: string | null;
   remarks: ESiteFolderRemark[];
   file_count: number;
+  restricted_access: ESiteFolderRestrictedAccess;
   latest_file: ESiteFolderStoredFile | null;
   previous_files: ESiteFolderStoredFile[];
 };
@@ -159,12 +160,15 @@ export type ESiteFolderFileAccess = ESiteFolderRestrictedAccess & {
   restricted: boolean;
   site_id: string | null;
   batch_id: string | null;
+  register_code: string;
 };
 
 export type ESiteFolderRestrictedAccessRow = {
   id: string;
   site_id: string | null;
   batch_id: string | null;
+  register_code: string | null;
+  document_name: string | null;
   anchor_site_id: string | null;
   batch_label: string | null;
   requester_name: string;
@@ -196,6 +200,7 @@ export type ESiteFolderBatchDocument = {
   sub_codes: string | null;
   subcodes_proposed: boolean;
   status: string;
+  restricted_access: ESiteFolderRestrictedAccess;
   latest_file: ESiteFolderStoredFile | null;
 };
 
